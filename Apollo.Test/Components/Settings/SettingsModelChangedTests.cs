@@ -8,11 +8,10 @@ using Mythetech.Framework.Infrastructure.MessageBus;
 using NSubstitute;
 using Shouldly;
 using Xunit;
-using TestContext = Bunit.TestContext;
 
 namespace Apollo.Test.Components.Settings;
 
-public class SettingsModelChangedTests : TestContext
+public class SettingsModelChangedTests : BunitContext
 {
     private IMessageBus _bus;
 

@@ -13,16 +13,16 @@
         {
             <MudTreeViewItem T="ISolutionItem" Text="@folder.Name" Expanded="true" OnClick="() => { }" OnDoubleClick="() => { }">
                 <BodyContent>
-                    <HoverStack AlignItems="AlignItems.Center" Row="true" Class="mud-width-full" Context="hover">
-                        <MudText>@folder.Name</MudText>
-                        <MudSpacer/>
-                        @if (hover.IsHovering)
-                        {
+                    <HoverStack AlignItems="AlignItems.Center" Row="true">
+                        <ChildContent>
+                            <MudText Class="text-truncate">@folder.Name</MudText>
+                        </ChildContent>
+                        <Actions>
                             <ApolloIconButton Size="Size.Small" Tooltip="Add File" Icon="@ApolloIcons.FileAdd" OnClick="@(async () => await PromptAddFile(folder))"/>
                             <ApolloIconButton Size="Size.Small" Tooltip="Add Folder" Icon="@ApolloIcons.CreateFolder" OnClick="@(() => AddFolder(folder))"/>
                             <ApolloIconButton Size="Size.Small" Tooltip="Rename" Icon="@Icons.Material.TwoTone.Edit" OnClick="@(async () => await PromptRenameFolder(folder))"/>
                             <ApolloIconButton Size="Size.Small" Tooltip="Delete" Icon="@ApolloIcons.Delete" OnClick="@(async () => await DeleteFolder(folder))"/>
-                        }
+                        </Actions>
                     </HoverStack>
                 </BodyContent>
                 <ChildContent>

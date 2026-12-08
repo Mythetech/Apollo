@@ -4,11 +4,10 @@ using MudBlazor;
 using NSubstitute;
 using Shouldly;
 using Xunit;
-using TestContext = Bunit.TestContext;
 
 namespace Apollo.Test.Components.Console;
 
-public class BaseConsoleTests : TestContext
+public class BaseConsoleTests : BunitContext
 {
     private TestConsole _testConsole;
     private IJsApiService _jsApiService;

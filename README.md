@@ -45,7 +45,7 @@ Apollo is a web-based C# code editor powered by Roslyn that enables writing, tes
 ## Development Setup
 
 ### Prerequisites
-- .NET 9.0 SDK
+- .NET 11 SDK (the version pinned in `global.json`)
 - DotNet Wasm Workload
 - A modern web browser with WebAssembly support
 
