@@ -44,15 +44,15 @@
             <MudTreeView T="ISolutionItem" Hover="true" Dense="true" ExpandOnClick="true">
                 <MudTreeViewItem T="ISolutionItem" Text="@_rootFolder?.Name" Expanded="true" OnClick="() => { }" OnDoubleClick="() => { }">
                     <BodyContent>
-                        <HoverStack AlignItems="AlignItems.Center" Row="true" Class="mud-width-full" Context="hover">
-                            <MudText>@_rootFolder?.Name</MudText>
-                            <MudSpacer/>
-                            @if (hover.IsHovering)
-                            {
+                        <HoverStack AlignItems="AlignItems.Center" Row="true">
+                            <ChildContent>
+                                <MudText Class="text-truncate">@_rootFolder?.Name</MudText>
+                            </ChildContent>
+                            <Actions>
                                 <ApolloIconButton Size="Size.Small" Tooltip="Add File" Icon="@ApolloIcons.FileAdd" OnClick="@(async () => await PromptAddFile())"/>
                                 <ApolloIconButton Size="Size.Small" Tooltip="Add Folder" Icon="@ApolloIcons.CreateFolder" OnClick="@(() => AddFolder())"/>
                                 <ApolloIconButton Size="Size.Small" Tooltip="Rename" Icon="@ApolloIcons.Edit" OnClick="@(async () => await PromptRenameFolder(_rootFolder))"/>
-                            }
+                            </Actions>
                         </HoverStack>
                     </BodyContent>
                     <ChildContent>

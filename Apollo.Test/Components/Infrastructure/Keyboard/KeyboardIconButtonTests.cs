@@ -19,7 +19,7 @@ public class KeyboardIconButtonTests : ApolloBaseTestContext
         var clicked = false;
 
         // Act
-        var cut = RenderComponent<KeyboardIconButton>(parameters => parameters
+        var cut = Render<KeyboardIconButton>(parameters => parameters
             .Add(p => p.OnClick, EventCallback.Factory.Create(this, () => clicked = true))
         );
 
@@ -34,7 +34,7 @@ public class KeyboardIconButtonTests : ApolloBaseTestContext
     public void Should_Handle_Disabled_State()
     {
         // Arrange & Act
-        var cut = RenderComponent<KeyboardIconButton>(parameters => parameters
+        var cut = Render<KeyboardIconButton>(parameters => parameters
             .Add(p => p.Disabled, true)
         );
 

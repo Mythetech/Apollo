@@ -5,11 +5,10 @@ using Bunit;
 using Shouldly;
 using Xunit;
 using static Apollo.Test.Components.DynamicTabs.TestDynamicTabs;
-using TestContext = Bunit.TestContext;
 
 namespace Apollo.Test.Components.DynamicTabs;
 
-public class TabViewStateTests : TestContext
+public class TabViewStateTests : BunitContext
 {
     private TabViewState _state;
     private List<DynamicTabView> _testTabs;

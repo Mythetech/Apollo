@@ -1,13 +1,12 @@
 using Bunit;
 using MudBlazor;
 using MudBlazor.Services;
-using TestContext = Bunit.TestContext;
 
 namespace Apollo.Test.Components;
 
 public static class TestSetupExtensions
 {
-    public static void AddDefaultTestServices(this TestContext ctx)
+    public static void AddDefaultTestServices(this BunitContext ctx)
     {
         ctx.Services.AddMudServices(options =>
         {

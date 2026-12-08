@@ -14,7 +14,7 @@ public class InputButtonTests : ApolloBaseTestContext
     public void Should_Start_In_Button_Mode()
     {
         // Arrange & Act
-        var cut = RenderComponent<InputButton>();
+        var cut = Render<InputButton>();
 
         // Assert
         cut.FindComponent<ApolloIconButton>().ShouldNotBeNull();
@@ -25,7 +25,7 @@ public class InputButtonTests : ApolloBaseTestContext
     public void Should_Switch_To_Edit_Mode_When_Clicked()
     {
         // Arrange
-        var cut = RenderComponent<InputButton>();
+        var cut = Render<InputButton>();
         
         // Act
         cut.FindComponent<ApolloIconButton>().Find("button").Click();
@@ -40,7 +40,7 @@ public class InputButtonTests : ApolloBaseTestContext
     {
         // Arrange
         var currentValue = "";
-        var cut = RenderComponent<InputButton>(parameters => parameters
+        var cut = Render<InputButton>(parameters => parameters
             .Add(p => p.Value, currentValue)
             .Add(p => p.ValueChanged, (string v) => currentValue = v)
         );
@@ -64,7 +64,7 @@ public class InputButtonTests : ApolloBaseTestContext
     {
         // Arrange
         var currentValue = "original";
-        var cut = RenderComponent<InputButton>(parameters => parameters
+        var cut = Render<InputButton>(parameters => parameters
             .Add(p => p.Value, currentValue)
             .Add(p => p.ValueChanged, (string v) => currentValue = v)
         );
@@ -88,7 +88,7 @@ public class InputButtonTests : ApolloBaseTestContext
     {
         // Arrange
         var currentValue = "";
-        var cut = RenderComponent<InputButton>(parameters => parameters
+        var cut = Render<InputButton>(parameters => parameters
             .Add(p => p.Value, currentValue)
             .Add(p => p.ValueChanged, (string v) => currentValue = v)
         );
@@ -111,7 +111,7 @@ public class InputButtonTests : ApolloBaseTestContext
     {
         // Arrange
         var currentValue = "original";
-        var cut = RenderComponent<InputButton>(parameters => parameters
+        var cut = Render<InputButton>(parameters => parameters
             .Add(p => p.Value, currentValue)
             .Add(p => p.ValueChanged, (string v) => currentValue = v)
         );
@@ -134,7 +134,7 @@ public class InputButtonTests : ApolloBaseTestContext
     {
         // Arrange
         var currentValue = "original";
-        var cut = RenderComponent<InputButton>(parameters => parameters
+        var cut = Render<InputButton>(parameters => parameters
             .Add(p => p.Value, currentValue)
             .Add(p => p.ValueChanged, (string v) => currentValue = v)
         );
