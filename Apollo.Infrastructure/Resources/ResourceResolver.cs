@@ -5,23 +5,16 @@ namespace Apollo.Infrastructure.Resources;
 
 public partial class ResourceResolver : IResourceResolver
 {
-    private readonly HttpClient _httpClient;
+    private readonly HttpClient _httpClient = new();
+    private readonly string _baseUri;
     private readonly Lazy<Task<Dictionary<string, string>>> _resourceMappings;
-    
-    public ResourceResolver()
-    {
-        _httpClient = new HttpClient();
-        _httpClient.BaseAddress = new Uri(HostAddress.BaseUri);
-        _resourceMappings = new Lazy<Task<Dictionary<string, string>>>(FetchResourcesAsync);
-    }
-    
+
     public ResourceResolver(string baseUri)
     {
-        _httpClient = new HttpClient();
-        _httpClient.BaseAddress = new Uri(baseUri);
+        _baseUri = baseUri;
         _resourceMappings = new Lazy<Task<Dictionary<string, string>>>(FetchResourcesAsync);
     }
-    
+
     public async Task<string> ResolveResource(string logicalName)
     {
         if (string.IsNullOrWhiteSpace(logicalName))
@@ -39,13 +32,7 @@ public partial class ResourceResolver : IResourceResolver
 
     private async Task<Dictionary<string, string>> FetchResourcesAsync()
     {
-        var baseUri = GetBaseUri();
-        if (baseUri.Contains("github", StringComparison.OrdinalIgnoreCase))
-        {
-            baseUri += "/Apollo";
-        }
-        var bootJsonUrl = $"{baseUri}/_framework/dotnet.js";
-        var bootJsonContent = await _httpClient.GetStringAsync(bootJsonUrl);
+        var bootJsonContent = await _httpClient.GetStringAsync(FrameworkUri.For(_baseUri, "dotnet.js"));
         string content = BootJsonRegex().Match(bootJsonContent).Value;
         content = content.Substring(13, content.Length - 24);
         
@@ -73,12 +60,6 @@ public partial class ResourceResolver : IResourceResolver
                 }
             }
         }
-    }
-
-    private string GetBaseUri()
-    {
-        // Assume the base URI can be derived from the current environment or configuration.
-        return _httpClient.BaseAddress.ToString().TrimEnd('/');
     }
 
     [GeneratedRegex(@"\*json-start\*/([\s\S]*?)/\*json-end\*")]
