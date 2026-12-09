@@ -402,3 +402,8 @@ FodyWeavers.xsd
 #Mac
 .DS_Store
 *.idea
+# Local planning docs and notes, never committed
+.internal/
+
+# Compiled from Apollo.Client/Scripts
+Apollo.Client/wwwroot/workers/

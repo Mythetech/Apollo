@@ -42,6 +42,7 @@
     <PackageVersion Include="System.Security.Permissions" Version="11.0.0" />
     <!-- Tools -->
     <PackageVersion Include="CSharpier.Core" Version="0.30.6" />
+    <PackageVersion Include="Microsoft.TypeScript.MSBuild" Version="7.0.1" />
     <!-- Testing -->
     <PackageVersion Include="bunit" Version="2.15.2" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
