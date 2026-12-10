@@ -7,7 +7,7 @@
     <PackageVersion Include="Blazored.LocalStorage" Version="4.5.0" />
     <PackageVersion Include="BlazorMonaco" Version="3.5.0" />
     <PackageVersion Include="Microsoft.FluentUI.AspNetCore.Components" Version="4.14.5" />
-    <PackageVersion Include="Mythetech.Framework" Version="0.24.0" />
+    <PackageVersion Include="Mythetech.Framework" Version="0.24.1" />
     <PackageVersion Include="Mythetech.Framework.WebAssembly" Version="0.24.0" />
     <!-- Blazor WebAssembly -->
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.0" />
