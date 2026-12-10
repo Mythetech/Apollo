@@ -2,7 +2,7 @@ using Apollo.Hosting;
 using Apollo.Hosting.Logging;
 using System.Text.Json;
 using Apollo.Contracts.Hosting;
-using Apollo.Infrastructure.Workers;
+using Apollo.Contracts.Workers;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Microsoft.AspNetCore.Builder;
@@ -194,13 +194,7 @@ public class WebApplication
         _console.LogTrace("Run called");
         
         var routes = GetRoutes();
-        var msg = new WorkerMessage 
-        {
-            Action = WorkerActions.RoutesDiscovered,
-            Payload = JsonSerializer.Serialize(routes)
-        };
-        
-        CompilationContext.SendMessage(msg);
+        CompilationContext.SendEvent(new RoutesDiscovered(routes));
         _console.LogInfo($"Discovered routes: {JsonSerializer.Serialize(routes)}");
         
         _ = RunAsync(CurrentCancellationToken.Token);

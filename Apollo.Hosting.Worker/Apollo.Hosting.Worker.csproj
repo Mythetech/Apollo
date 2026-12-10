@@ -1,18 +1,13 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>
-        <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
-        <OutputType>Exe</OutputType>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <!-- Microsoft.NET.Sdk doesn't default these for browser-wasm, and without them no runtime pack resolves. -->
-        <SelfContained>true</SelfContained>
-        <UseMonoRuntime>true</UseMonoRuntime>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="KristofferStrube.Blazor.WebWorkers" />
+        <SupportedPlatform Include="browser" />
     </ItemGroup>
 
     <ItemGroup>

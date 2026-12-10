@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Apollo.Test.Workers;
 
-public class WorkerMessageTests
+public class DiagnosticRequestSerializationTests
 {
     [Fact(DisplayName = "Diagnostic request serialization should preserve all fields when roundtripping")]
     public void DiagnosticRequest_Serialization_PreservesAllFields()

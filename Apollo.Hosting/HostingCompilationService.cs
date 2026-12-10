@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using System.Text.Json;
-using Apollo.Infrastructure.Workers;
+using Apollo.Contracts.Workers;
 
 namespace Apollo.Hosting;
 
@@ -46,7 +46,7 @@ public class HostingCompilationService
     
     public WebApplication? CurrentApp { get; private set; }
 
-    public void Execute(Assembly assembly, Action<string> logCallback, Action<WorkerMessage> messageCallback, CancellationToken cancellationToken)
+    public void Execute(Assembly assembly, Action<string> logCallback, Action<WorkerEvent> eventCallback, CancellationToken cancellationToken)
     {
         if (assembly == null)
         {
@@ -59,7 +59,7 @@ public class HostingCompilationService
         console.LogInfo("Starting web application execution...");
 
         CompilationContext.SetConsole(console);
-        CompilationContext.SetMessageSender(messageCallback);
+        CompilationContext.SetEventSender(eventCallback);
 
         try
         {

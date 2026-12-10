@@ -1,12 +1,12 @@
+using Apollo.Contracts.Workers;
 using Apollo.Hosting.Logging;
-using Apollo.Infrastructure.Workers;
 
 namespace Apollo.Hosting;
 
 public static class CompilationContext
 {
     private static HostingConsoleService? _console;
-    private static Action<WorkerMessage>? _messageSender;
+    private static Action<WorkerEvent>? _eventSender;
     private static string? _requestBody;
     
     public static void SetConsole(HostingConsoleService console)
@@ -19,14 +19,14 @@ public static class CompilationContext
         return _console;
     }
 
-    public static void SetMessageSender(Action<WorkerMessage> sender)
+    public static void SetEventSender(Action<WorkerEvent> sender)
     {
-        _messageSender = sender;
+        _eventSender = sender;
     }
     
-    public static void SendMessage(WorkerMessage message)
+    public static void SendEvent(WorkerEvent workerEvent)
     {
-        _messageSender?.Invoke(message);
+        _eventSender?.Invoke(workerEvent);
     }
 
     public static void SetRequestBody(string? body)
