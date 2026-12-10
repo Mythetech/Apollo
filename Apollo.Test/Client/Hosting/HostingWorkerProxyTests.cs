@@ -65,7 +65,7 @@ public class HostingWorkerProxyTests : BunitContext
             return Task.CompletedTask;
         });
 
-        await EventSink().OnWorkerEvent(new RoutesDiscovered([route]).ToJson());
+        await EventSink().OnWorkerEvents([new RoutesDiscovered([route]).ToJson()]);
 
         received.ShouldNotBeNull().ShouldHaveSingleItem().ShouldBe(route);
     }

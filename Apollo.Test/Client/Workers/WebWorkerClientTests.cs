@@ -85,17 +85,17 @@ public class WebWorkerClientTests : BunitContext
     [Fact(DisplayName = "Events from the worker reach the callback")]
     public async Task Events_ReachTheCallback()
     {
-        string? received = null;
-        await using var client = await CreateClientAsync(json =>
+        IReadOnlyList<string>? received = null;
+        await using var client = await CreateClientAsync(events =>
         {
-            received = json;
+            received = events;
             return Task.CompletedTask;
         });
         var sink = (DotNetObjectReference<WorkerEventSink>)_module.Invocations["create"].Single().Arguments[0]!;
 
-        await sink.Value.OnWorkerEvent("{}");
+        await sink.Value.OnWorkerEvents(["{}", "[]"]);
 
-        received.ShouldBe("{}");
+        received.ShouldBe(["{}", "[]"]);
     }
 
     [Fact(DisplayName = "Disposing the client terminates the worker")]
@@ -108,6 +108,6 @@ public class WebWorkerClientTests : BunitContext
         _worker.Invocations["terminate"].ShouldHaveSingleItem();
     }
 
-    private Task<WebWorkerClient> CreateClientAsync(Func<string, Task> onEvent)
-        => WebWorkerClient.CreateAsync(JSInterop.JSRuntime, Assembly, onEvent, WorkerTimeouts.RuntimeStart);
+    private Task<WebWorkerClient> CreateClientAsync(Func<IReadOnlyList<string>, Task> onEvents)
+        => WebWorkerClient.CreateAsync(JSInterop.JSRuntime, Assembly, onEvents, WorkerTimeouts.RuntimeStart);
 }

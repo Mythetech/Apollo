@@ -8,6 +8,7 @@ using Apollo.Components.NuGet;
 using Apollo.Components.Solutions;
 using Apollo.Components.Solutions.Events;
 using Apollo.Contracts.Compilation;
+using Apollo.Contracts.Workers;
 using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -61,6 +62,22 @@ public class CompilerStateTests : ApolloBaseTestContext
         _state.Status.ShouldBe(CompilerStatus.Idle);
         _console.Logs.ShouldContain(log => log.Severity == ConsoleSeverity.Error && log.Message == "Could not load the installed NuGet packages");
         await _worker.DidNotReceive().BuildAsync(Arg.Any<Solution>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact(DisplayName = "A batch of worker logs reaches the console with one notification")]
+    public async Task WorkerLogs_ReachConsoleWithOneNotification()
+    {
+        Func<IReadOnlyList<CompilerLog>, Task>? onLogs = null;
+        _worker.OnLogs(Arg.Do<Func<IReadOnlyList<CompilerLog>, Task>>(callback => onLogs = callback)).Returns(_worker);
+        await _state.StartAsync();
+        var notifications = 0;
+        _console.OnConsoleOutputReceived += _ => notifications++;
+
+        await onLogs.ShouldNotBeNull()([new CompilerLog("one", LogSeverity.Information), new CompilerLog("two", LogSeverity.Warning)]);
+
+        _console.Logs.TakeLast(2).Select(log => (log.Message, log.Severity))
+            .ShouldBe([("one", ConsoleSeverity.Info), ("two", ConsoleSeverity.Warning)]);
+        notifications.ShouldBe(1);
     }
 
     [Fact(DisplayName = "Starting waits for the worker to initialize")]

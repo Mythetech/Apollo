@@ -18,9 +18,9 @@ public sealed class WebWorkerClient : IAsyncDisposable
         _events = events;
     }
 
-    public static async Task<WebWorkerClient> CreateAsync(IJSRuntime js, string assemblyName, Func<string, Task> onEvent, TimeSpan runtimeStartTimeout)
+    public static async Task<WebWorkerClient> CreateAsync(IJSRuntime js, string assemblyName, Func<IReadOnlyList<string>, Task> onEvents, TimeSpan runtimeStartTimeout)
     {
-        var events = DotNetObjectReference.Create(new WorkerEventSink(onEvent));
+        var events = DotNetObjectReference.Create(new WorkerEventSink(onEvents));
         try
         {
             await using var module = await js.InvokeAsync<IJSObjectReference>("import", ModulePath);
@@ -78,8 +78,8 @@ public sealed class WebWorkerClient : IAsyncDisposable
     private static int ToMilliseconds(TimeSpan timeout) => (int)timeout.TotalMilliseconds;
 }
 
-public sealed class WorkerEventSink(Func<string, Task> onEvent)
+public sealed class WorkerEventSink(Func<IReadOnlyList<string>, Task> onEvents)
 {
     [JSInvokable]
-    public async Task OnWorkerEvent(string json) => await onEvent(json);
+    public async Task OnWorkerEvents(string[] events) => await onEvents(events);
 }

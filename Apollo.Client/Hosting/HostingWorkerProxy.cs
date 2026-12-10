@@ -28,7 +28,7 @@ public sealed class HostingWorkerProxy : IHostingWorker
     internal static async Task<HostingWorkerProxy> CreateAsync(IJSRuntime js, string baseUri)
     {
         var proxy = new HostingWorkerProxy(baseUri);
-        proxy._worker = await WebWorkerClient.CreateAsync(js, WorkerAssembly, proxy.HandleEventAsync, WorkerTimeouts.RuntimeStart);
+        proxy._worker = await WebWorkerClient.CreateAsync(js, WorkerAssembly, proxy.HandleEventsAsync, WorkerTimeouts.RuntimeStart);
         return proxy;
     }
 
@@ -92,6 +92,12 @@ public sealed class HostingWorkerProxy : IHostingWorker
     {
         if (!_terminated && _onError != null)
             await _onError(ex.Message);
+    }
+
+    private async Task HandleEventsAsync(IReadOnlyList<string> events)
+    {
+        foreach (var json in events)
+            await HandleEventAsync(json);
     }
 
     private async Task HandleEventAsync(string json)

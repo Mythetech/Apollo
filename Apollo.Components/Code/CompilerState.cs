@@ -88,7 +88,7 @@ public class CompilerState
         {
             _workerProxy = await _compilerWorkerFactory.CreateAsync();
             _workerProxy.OnError(HandleError);
-            _workerProxy.OnLog(HandleLog);
+            _workerProxy.OnLogs(HandleLogsAsync);
             await _workerProxy.InitializeAsync();
 
             _workerReady = true;
@@ -240,11 +240,8 @@ public class CompilerState
         return Task.CompletedTask;
     }
 
-    private Task HandleLog(CompilerLog log)
-    {
-        _console.AddLog(log.Message, (ConsoleSeverity)log.Severity);
-        return Task.CompletedTask;
-    }
+    private async Task HandleLogsAsync(IReadOnlyList<CompilerLog> logs)
+        => await _console.AddLogsAsync(logs.Select(log => (log.Message, (ConsoleSeverity)log.Severity)).ToList());
 
     private async Task HandleBuildComplete(CompilationReferenceResult result)
     {

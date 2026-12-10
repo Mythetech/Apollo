@@ -60,20 +60,23 @@ public class CompilerWorkerProxyTests : BunitContext
         result.Messages.ShouldBe(["hi"]);
     }
 
-    [Fact(DisplayName = "A log event from the worker reaches the log callback as a compiler log")]
-    public async Task LogEvent_MapsToCompilerLog()
+    [Fact(DisplayName = "A batch of log events reaches the log callback once, as compiler logs")]
+    public async Task LogEvents_ReachCallbackOnceAsCompilerLogs()
     {
         var proxy = await CreateProxyAsync();
-        CompilerLog? received = null;
-        proxy.OnLog(log =>
+        var batches = new List<IReadOnlyList<CompilerLog>>();
+        proxy.OnLogs(logs =>
         {
-            received = log;
+            batches.Add(logs);
             return Task.CompletedTask;
         });
 
-        await EventSink().OnWorkerEvent(new WorkerLog("x", LogSeverity.Warning, DateTimeOffset.UtcNow).ToJson());
+        await EventSink().OnWorkerEvents([
+            new WorkerLog("x", LogSeverity.Information, DateTimeOffset.UtcNow).ToJson(),
+            new WorkerLog("y", LogSeverity.Warning, DateTimeOffset.UtcNow).ToJson(),
+        ]);
 
-        received.ShouldBe(new CompilerLog("x", LogSeverity.Warning));
+        batches.ShouldHaveSingleItem().ShouldBe([new CompilerLog("x", LogSeverity.Information), new CompilerLog("y", LogSeverity.Warning)]);
     }
 
     [Fact(DisplayName = "A failed build is reported once and rethrown")]
