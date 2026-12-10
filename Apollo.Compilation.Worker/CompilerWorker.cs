@@ -5,6 +5,7 @@ using System.Text.Json;
 using Apollo.Contracts.Solutions;
 using Apollo.Contracts.Workers;
 using Apollo.Infrastructure;
+using Apollo.Infrastructure.Workers;
 using Microsoft.CodeAnalysis;
 using Solution = Apollo.Contracts.Solutions.Solution;
 
@@ -15,6 +16,7 @@ public static partial class CompilerWorker
 {
     private static readonly Dictionary<string, Assembly> LoadedNuGetAssemblies = new(StringComparer.OrdinalIgnoreCase);
     private static readonly List<string> ExecutionMessages = [];
+    private static readonly RunOutput Output = new(RunOutput.MaxLines, WorkerEvents.Log);
     private static MetadataReferenceResourceProvider? _resolver;
     private static byte[]? _assembly;
     private static List<NuGetReference> _nuGetReferences = [];
@@ -28,8 +30,8 @@ public static partial class CompilerWorker
         LogMessageWriter.Log("Starting up worker...", LogSeverity.Debug);
         _resolver = new MetadataReferenceResourceProvider(baseUri);
         AppDomain.CurrentDomain.AssemblyResolve += ResolveNuGetAssembly;
-        Console.SetOut(new WorkerConsoleWriter());
-        Console.SetError(new WorkerConsoleWriter());
+        Console.SetOut(new WorkerConsoleWriter(Output));
+        Console.SetError(new WorkerConsoleWriter(Output));
         LogMessageWriter.Log("Worker ready", LogSeverity.Debug);
         return Task.CompletedTask;
     }
@@ -76,6 +78,7 @@ public static partial class CompilerWorker
         LoadNuGetAssemblies();
 
         var assembly = Assembly.Load(_assembly ?? throw new InvalidOperationException("There is no build to run"));
+        Output.StartRun();
         var result = new CompilationService().Execute(assembly, ExecutionMessages.Add, CancellationToken.None);
         result.Messages = [.. ExecutionMessages];
         ExecutionMessages.Clear();
