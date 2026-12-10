@@ -28,20 +28,39 @@ public class CompilerStateTests : ApolloBaseTestContext
     private readonly ICompilerWorker _worker = Substitute.For<ICompilerWorker>();
     private readonly IMessageBus _bus = Substitute.For<IMessageBus>();
     private readonly FakeTimeProvider _time = new();
+    private readonly INuGetStorageService _storage = Substitute.For<INuGetStorageService>();
+    private readonly NuGetState _nuGet;
+    private readonly ConsoleOutputService _console;
     private readonly SolutionModel _solution = TestingSampleProject.Create();
     private readonly CompilerState _state;
 
     public CompilerStateTests()
     {
         _factory.CreateAsync().Returns(_worker);
+        _nuGet = new NuGetState(Substitute.For<INuGetService>(), _storage, Substitute.For<ILogger<NuGetState>>());
+        _console = new ConsoleOutputService(JSInterop.JSRuntime, Substitute.For<IJsApiService>(), Substitute.For<IScrollManager>());
         _state = new CompilerState(
             _factory,
-            new ConsoleOutputService(JSInterop.JSRuntime, Substitute.For<IJsApiService>(), Substitute.For<IScrollManager>()),
+            _console,
             _bus,
             Substitute.For<ILogger<CompilerState>>(),
             Substitute.For<UserAssemblyStore>(),
-            new NuGetState(Substitute.For<INuGetService>(), Substitute.For<INuGetStorageService>(), Substitute.For<ILogger<NuGetState>>()),
+            _nuGet,
             _time);
+    }
+
+    [Fact(DisplayName = "A build whose NuGet packages fail to load reports it and returns to idle")]
+    public async Task Build_NuGetLoadFails_ReturnsToIdle()
+    {
+        _storage.GetInstalledPackagesAsync().Returns([new InstalledPackage { Id = "Pkg", Version = "1.0.0", AssemblyNames = ["Pkg.dll"] }]);
+        await _nuGet.InitializeAsync();
+        _storage.GetAssemblyDataAsync("Pkg", "1.0.0", "Pkg.dll").ThrowsAsync(new JSException("storage"));
+
+        await Should.NotThrowAsync(() => _state.BuildAsync(_solution));
+
+        _state.Status.ShouldBe(CompilerStatus.Idle);
+        _console.Logs.ShouldContain(log => log.Severity == ConsoleSeverity.Error && log.Message == "Could not load the installed NuGet packages");
+        await _worker.DidNotReceive().BuildAsync(Arg.Any<Solution>(), Arg.Any<CancellationToken>());
     }
 
     [Fact(DisplayName = "Starting waits for the worker to initialize")]

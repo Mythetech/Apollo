@@ -160,21 +160,25 @@ public class CompilerState
     {
         Status = CompilerStatus.Building;
         await NotifyCompilerStatusChanged();
-        
-        _stopwatch.Restart();
-        
-        _console.AddLog("Requesting build", ConsoleSeverity.Debug);
-        
-        var contract = solution.ToContract();
-        contract.NuGetReferences = await LoadNuGetReferencesAsync();
-        
-        if (contract.NuGetReferences.Count > 0)
-        {
-            _console.AddLog($"Including {contract.NuGetReferences.Count} NuGet assembly references", ConsoleSeverity.Debug);
-        }
 
         try
         {
+            _stopwatch.Restart();
+
+            _console.AddLog("Requesting build", ConsoleSeverity.Debug);
+
+            var references = await TryLoadNuGetReferencesAsync();
+            if (references == null)
+                return null;
+
+            var contract = solution.ToContract();
+            contract.NuGetReferences = references;
+
+            if (contract.NuGetReferences.Count > 0)
+            {
+                _console.AddLog($"Including {contract.NuGetReferences.Count} NuGet assembly references", ConsoleSeverity.Debug);
+            }
+
             var result = await _workerProxy!.BuildAsync(contract);
             await HandleBuildComplete(result);
             return result;
@@ -188,6 +192,20 @@ public class CompilerState
         {
             Status = CompilerStatus.Idle;
             await NotifyCompilerStatusChanged();
+        }
+    }
+
+    private async Task<List<NuGetReference>?> TryLoadNuGetReferencesAsync()
+    {
+        try
+        {
+            return await LoadNuGetReferencesAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Loading the installed NuGet packages failed");
+            _console.AddLog("Could not load the installed NuGet packages", ConsoleSeverity.Error);
+            return null;
         }
     }
 
