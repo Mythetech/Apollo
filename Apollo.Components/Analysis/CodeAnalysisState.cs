@@ -63,6 +63,7 @@ public class CodeAnalysisState
     }
 
     private ICodeAnalysisWorker? _workerProxy;
+    private Task<bool>? _start;
     
     public CodeAnalysisState(
         ICodeAnalysisWorkerFactory workerFactory, 
@@ -408,25 +409,39 @@ public class CodeAnalysisState
 
     public async Task StartAsync()
     {
-        if (Disabled || _workerProxy != null)
+        if (Disabled)
             return;
-        
-        _workerProxy = await _workerFactory.CreateAsync();
-        _solutionSyncPending = true;
 
-        _workerProxy.OnError(HandleError);
-        _workerProxy.OnLog(HandleLog);
+        var start = _start ??= StartWorkerAsync();
+        if (!await start && _start == start)
+            _start = null;
+    }
 
+    private async Task<bool> StartWorkerAsync()
+    {
+        ICodeAnalysisWorker? worker = null;
         try
         {
-            await _workerProxy.InitializeAsync();
+            worker = await _workerFactory.CreateAsync();
+            _workerProxy = worker;
+            _solutionSyncPending = true;
+
+            worker.OnError(HandleError);
+            worker.OnLog(HandleLog);
+
+            await worker.InitializeAsync();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception)
         {
-            _console.AddError("Code analysis failed to start");
-            await TerminateWorkerAsync();
+            // A worker that disabling analysis terminated did not fail to start.
+            if (worker == null || _workerProxy == worker)
+            {
+                _console.AddError("Code analysis failed to start");
+                await TerminateWorkerAsync();
+            }
+
             await NotifyCodeAnalysisStatusChanged();
-            return;
+            return false;
         }
 
         _workerReady = true;
@@ -437,6 +452,7 @@ public class CodeAnalysisState
         }
 
         await NotifyCodeAnalysisStatusChanged();
+        return true;
     }
     
     private Task HandleError(string error)
@@ -453,11 +469,11 @@ public class CodeAnalysisState
     
     private async Task TerminateWorkerAsync()
     {
-        if (_workerProxy != null)
-        {
-            await _workerProxy.TerminateAsync();
-            _workerProxy = null;
-            _workerReady = false;
-        }
+        var worker = _workerProxy;
+        _workerProxy = null;
+        _workerReady = false;
+        _start = null;
+        if (worker != null)
+            await worker.TerminateAsync();
     }
 }

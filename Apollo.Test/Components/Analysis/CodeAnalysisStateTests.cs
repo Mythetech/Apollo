@@ -30,6 +30,8 @@ public class CodeAnalysisStateTests
     };
 
     private readonly ICodeAnalysisWorker _worker = Substitute.For<ICodeAnalysisWorker>();
+    private readonly ICodeAnalysisWorkerFactory _factory = Substitute.For<ICodeAnalysisWorkerFactory>();
+    private readonly CodeAnalysisConsoleService _console = new(Substitute.For<IJsApiService>());
     private readonly List<string> _syncPayloads = [];
     private readonly SolutionsState _solutionsState;
     private readonly CodeAnalysisState _state;
@@ -52,13 +54,12 @@ public class CodeAnalysisStateTests
         _worker.GetCompletionAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(string.Empty);
         _worker.GetDiagnosticsAsync(Arg.Any<string>()).Returns(string.Empty);
 
-        var factory = Substitute.For<ICodeAnalysisWorkerFactory>();
-        factory.CreateAsync().Returns(_worker);
+        _factory.CreateAsync().Returns(_worker);
 
         var storage = Substitute.For<INuGetStorageService>();
         _state = new CodeAnalysisState(
-            factory,
-            new CodeAnalysisConsoleService(Substitute.For<IJsApiService>()),
+            _factory,
+            _console,
             new TestMessageBus(),
             _solutionsState,
             new UserAssemblyStore(),
@@ -157,6 +158,55 @@ public class CodeAnalysisStateTests
 
         _state.IsReady.ShouldBeFalse();
         await _worker.Received(1).TerminateAsync();
+    }
+
+    [Fact(DisplayName = "A worker that fails to be created leaves analysis not ready, and the next start retries")]
+    public async Task FailedCreation_LeavesAnalysisRetryable()
+    {
+        _factory.CreateAsync().Returns(
+            Task.FromException<ICodeAnalysisWorker>(new JSException("The worker did not start in time")),
+            Task.FromResult(_worker));
+
+        await Should.NotThrowAsync(() => _state.StartAsync());
+
+        _state.IsReady.ShouldBeFalse();
+        _console.Logs.ShouldContain(log => log.Severity == ConsoleSeverity.Error && log.Message == "Code analysis failed to start");
+        await _state.StartAsync();
+        _state.IsReady.ShouldBeTrue();
+    }
+
+    [Fact(DisplayName = "Starts that overlap create one worker")]
+    public async Task ConcurrentStarts_CreateOneWorker()
+    {
+        var creating = new TaskCompletionSource<ICodeAnalysisWorker>();
+        _factory.CreateAsync().Returns(creating.Task);
+
+        var first = _state.StartAsync();
+        var second = _state.StartAsync();
+        creating.SetResult(_worker);
+        await Task.WhenAll(first, second);
+
+        await _factory.Received(1).CreateAsync();
+        _state.IsReady.ShouldBeTrue();
+    }
+
+    [Fact(DisplayName = "Disabling analysis while it starts is not reported as a failed start")]
+    public async Task DisabledDuringStart_IsNotReportedAsFailure()
+    {
+        var initializing = new TaskCompletionSource();
+        _worker.InitializeAsync(Arg.Any<CancellationToken>()).Returns(initializing.Task);
+        _worker.TerminateAsync().Returns(_ =>
+        {
+            initializing.TrySetException(new JSException("Worker terminated"));
+            return Task.CompletedTask;
+        });
+
+        var start = _state.StartAsync();
+        _state.Disabled = true;
+        await start;
+
+        _state.IsReady.ShouldBeFalse();
+        _console.Logs.ShouldNotContain(log => log.Severity == ConsoleSeverity.Error);
     }
 
     private async Task StartWorkerAsync() => await _state.StartAsync();
