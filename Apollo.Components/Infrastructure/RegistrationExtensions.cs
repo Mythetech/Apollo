@@ -60,6 +60,7 @@ public static class RegistrationExtensions
         services.AddSingleton<TestingState>();
         services.AddSingleton<UserAssemblyStore>();
         services.AddSingleton<ComponentTypeResolver>();
+        services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<CompilerState>();
         services.AddSingleton<ActiveTypeState>();
         services.AddSingleton<CodeAnalysisState>();

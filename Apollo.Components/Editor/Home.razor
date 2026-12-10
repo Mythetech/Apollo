@@ -244,6 +244,8 @@
         }
     }
 
+    protected override async Task OnInitializedAsync() => await CompilerState.StartAsync();
+
     protected override void OnInitialized()
     {
         TabViewState.TabViewStateChanged += RefreshTabs;

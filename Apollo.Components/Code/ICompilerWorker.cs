@@ -6,11 +6,9 @@ namespace Apollo.Components.Code;
 public interface ICompilerWorker
 {
     ICompilerWorker OnLog(Func<CompilerLog, Task> callback);
-    ICompilerWorker OnCompileCompleted(Func<CompilationReferenceResult, Task> callback);
-    
-    ICompilerWorker OnExecuteCompleted(Func<ExecutionResult, Task> callback);
     ICompilerWorker OnError(Func<string, Task> callback);
-    Task RequestBuildAsync(Solution solution);
-    Task RequestExecuteAsync(byte[] assembly);
+    Task InitializeAsync(CancellationToken cancellationToken = default);
+    Task<CompilationReferenceResult> BuildAsync(Solution solution, CancellationToken cancellationToken = default);
+    Task<ExecutionResult> ExecuteAsync(CancellationToken cancellationToken = default);
     Task TerminateAsync();
 }
