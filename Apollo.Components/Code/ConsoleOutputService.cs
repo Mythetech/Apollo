@@ -15,7 +15,7 @@ namespace Apollo.Components.Code
         
         public override IReadOnlyCollection<string> Selected { get; set; } = ["Info", "Warning", "Error", "Success"];
         
-        public ConsoleOutputService(IJSRuntime jsRuntime, IJsApiService jsApiService, IScrollManager scrollManager = null) : base(jsApiService, scrollManager)
+        public ConsoleOutputService(IJSRuntime jsRuntime, IJsApiService jsApiService) : base(jsApiService)
         {
             _jsRuntime = jsRuntime;
             _dotNetObjectReference = DotNetObjectReference.Create(this);

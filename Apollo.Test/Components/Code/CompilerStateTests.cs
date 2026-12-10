@@ -39,7 +39,7 @@ public class CompilerStateTests : ApolloBaseTestContext
     {
         _factory.CreateAsync().Returns(_worker);
         _nuGet = new NuGetState(Substitute.For<INuGetService>(), _storage, Substitute.For<ILogger<NuGetState>>());
-        _console = new ConsoleOutputService(JSInterop.JSRuntime, Substitute.For<IJsApiService>(), Substitute.For<IScrollManager>());
+        _console = new ConsoleOutputService(JSInterop.JSRuntime, Substitute.For<IJsApiService>());
         _state = new CompilerState(
             _factory,
             _console,
