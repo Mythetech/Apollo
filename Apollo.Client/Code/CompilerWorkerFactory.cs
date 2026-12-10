@@ -1,6 +1,5 @@
 using Apollo.Components.Code;
-using Apollo.Components.Console;
-using KristofferStrube.Blazor.WebWorkers;
+using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
 namespace Apollo.Client.Code;
@@ -8,19 +7,14 @@ namespace Apollo.Client.Code;
 public class CompilerWorkerFactory : ICompilerWorkerFactory
 {
     private readonly IJSRuntime _jsRuntime;
-    private readonly ConsoleOutputService _console;
+    private readonly NavigationManager _navigation;
 
-    public CompilerWorkerFactory(IJSRuntime jsRuntime, ConsoleOutputService console)
+    public CompilerWorkerFactory(IJSRuntime jsRuntime, NavigationManager navigation)
     {
         _jsRuntime = jsRuntime;
-        _console = console;
+        _navigation = navigation;
     }
-    
+
     public async Task<ICompilerWorker> CreateAsync()
-    {
-        var worker = await SlimWorker.CreateAsync(_jsRuntime, "Apollo.Compilation.Worker", null);
-        var proxy = new CompilerWorkerProxy(worker, _jsRuntime, _console);
-        await proxy.InitializeMessageListener();
-        return proxy;
-    }
+        => await CompilerWorkerProxy.CreateAsync(_jsRuntime, _navigation.BaseUri);
 }

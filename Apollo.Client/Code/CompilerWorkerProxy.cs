@@ -1,151 +1,108 @@
 using System.Text.Json;
-using Apollo.Compilation;
+using Apollo.Client.Workers;
 using Apollo.Components.Code;
-using Apollo.Components.Console;
 using Apollo.Contracts.Compilation;
 using Apollo.Contracts.Solutions;
-using Apollo.Infrastructure.Workers;
-using KristofferStrube.Blazor.DOM;
-using KristofferStrube.Blazor.WebWorkers;
-using KristofferStrube.Blazor.Window;
+using Apollo.Contracts.Workers;
 using Microsoft.JSInterop;
 
 namespace Apollo.Client.Code;
 
-public class CompilerWorkerProxy : ICompilerWorker
+public sealed class CompilerWorkerProxy : ICompilerWorker
 {
-    private readonly SlimWorker _worker;
-    private readonly Dictionary<string, Delegate> _callbacks = new();
-    private readonly IJSRuntime _jsRuntime;
-    private readonly ConsoleOutputService _console;
+    private const string WorkerAssembly = "Apollo.Compilation.Worker";
+    private const string Exports = "Apollo.Compilation.Worker.CompilerWorker.";
 
-    protected internal CompilerWorkerProxy(SlimWorker worker, IJSRuntime jsRuntime, ConsoleOutputService console)
+    private readonly string _baseUri;
+    private WebWorkerClient _worker = null!;
+    private Func<CompilerLog, Task>? _onLog;
+    private Func<string, Task>? _onError;
+    private bool _terminated;
+
+    private CompilerWorkerProxy(string baseUri)
     {
-        _worker = worker;
-        _jsRuntime = jsRuntime;
-        _console = console;
+        _baseUri = baseUri;
     }
 
-    internal async Task InitializeMessageListener()
-{
-    var eventListener = await EventListener<MessageEvent>.CreateAsync(_jsRuntime, async e =>
+    internal static async Task<CompilerWorkerProxy> CreateAsync(IJSRuntime js, string baseUri)
     {
-        object? data = await e.Data.GetValueAsync();
-        if (data is string json)
-        {
-            var message = JsonSerializer.Deserialize<WorkerMessage>(json);
-            if (message == null)
-            {
-                _console.AddLog("Invalid event received - empty", ConsoleSeverity.Debug);
-                return;
-            }
-            
-            switch (message.Action)
-            {
-                case "log":
-                    if (_callbacks.TryGetValue("log", out var logCallback) && logCallback is Func<CompilerLog, Task> typedLogCallback)
-                    {
-                        var log = JsonSerializer.Deserialize<CompilerLog>(message.Payload);
-                        if (log != null)
-                        {
-                            await typedLogCallback.Invoke(log);
-                        }
-                    }
-                    break;
-
-                case "compile_completed":
-                    if (_callbacks.TryGetValue("compile_completed", out var compileCallback) && compileCallback is Func<CompilationReferenceResult, Task> typedCompileCallback)
-                    {
-                        var compileResult = JsonSerializer.Deserialize<CompilationReferenceResult>(message.Payload);
-                        if (compileResult != null)
-                        {
-                            await typedCompileCallback.Invoke(compileResult);
-                        }
-                    }
-                    break;
-
-                case "execute_completed":
-                    if (_callbacks.TryGetValue("execute_completed", out var executeCallback) && executeCallback is Func<ExecutionResult, Task> typedExecuteCallback)
-                    {
-                        var executionResult = JsonSerializer.Deserialize<ExecutionResult>(message.Payload);
-                        if(executionResult != null)
-                            await typedExecuteCallback.Invoke(executionResult);
-                    }
-                    break;
-
-                case "error":
-                    if (_callbacks.TryGetValue("error", out var errorCallback) && errorCallback is Func<string, Task> typedErrorCallback)
-                    {
-                        var error = message.Payload;
-                        if (error != null)
-                        {
-                            await typedErrorCallback.Invoke(error);
-                        }
-                    }
-                    break;
-
-                default:
-                    _console.AddLog($"Unknown event: {message.Action}", ConsoleSeverity.Debug);
-                    break;
-            }
-        }
-    });
-
-    await _worker.AddOnMessageEventListenerAsync(eventListener);
-}
+        var proxy = new CompilerWorkerProxy(baseUri);
+        proxy._worker = await WebWorkerClient.CreateAsync(js, WorkerAssembly, proxy.HandleEventAsync, WorkerTimeouts.RuntimeStart);
+        return proxy;
+    }
 
     public ICompilerWorker OnLog(Func<CompilerLog, Task> callback)
     {
-        _callbacks["log"] = callback;
-        return this;
-    }
-
-    public ICompilerWorker OnCompileCompleted(Func<CompilationReferenceResult, Task> callback)
-    {
-        _callbacks["compile_completed"] = callback;
-        return this;
-    }
-
-    public ICompilerWorker OnExecuteCompleted(Func<ExecutionResult, Task> callback)
-    {
-        _callbacks["execute_completed"] = callback;
+        _onLog = callback;
         return this;
     }
 
     public ICompilerWorker OnError(Func<string, Task> callback)
     {
-        _callbacks["error"] = callback;
+        _onError = callback;
         return this;
     }
 
-    public async Task RequestBuildAsync(Solution solution)
+    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+        => await ReportFailuresAsync(() => _worker.InvokeVoidAsync(Exports + "InitializeAsync", [_baseUri], WorkerTimeouts.Initialize, cancellationToken));
+
+    public async Task<CompilationReferenceResult> BuildAsync(Solution solution, CancellationToken cancellationToken = default)
     {
-        var message = new WorkerMessage
-        {
-            Action = "compile",
-            Payload = JsonSerializer.Serialize(solution)
-        };
-        await SendMessageAsync(message);
+        var json = await ReportFailuresAsync(() => _worker.InvokeAsync<string>(
+            Exports + "BuildAsync", [JsonSerializer.Serialize(solution)], WorkerTimeouts.None, cancellationToken));
+        return Deserialize<CompilationReferenceResult>(json);
     }
 
-    public async Task RequestExecuteAsync(byte[] assembly)
+    public async Task<ExecutionResult> ExecuteAsync(CancellationToken cancellationToken = default)
     {
-        var message = new WorkerMessage
-        {
-            Action = "execute",
-            Payload = assembly.Length > 0 ? Convert.ToBase64String(assembly) : ""
-        };
-        await SendMessageAsync(message);
-    }
-
-    private async Task SendMessageAsync(WorkerMessage message)
-    {
-        var payload = JsonSerializer.Serialize(message);
-        await _worker.PostMessageAsync(payload);
+        var json = await ReportFailuresAsync(() => _worker.InvokeAsync<string>(Exports + "Execute", [], WorkerTimeouts.None, cancellationToken));
+        return Deserialize<ExecutionResult>(json);
     }
 
     public async Task TerminateAsync()
     {
+        _terminated = true;
         await _worker.DisposeAsync();
+    }
+
+    private async Task ReportFailuresAsync(Func<Task> request)
+    {
+        try
+        {
+            await request();
+        }
+        catch (JSException ex)
+        {
+            await ReportAsync(ex);
+            throw;
+        }
+    }
+
+    private async Task<T> ReportFailuresAsync<T>(Func<Task<T>> request)
+    {
+        try
+        {
+            return await request();
+        }
+        catch (JSException ex)
+        {
+            await ReportAsync(ex);
+            throw;
+        }
+    }
+
+    private async Task ReportAsync(JSException ex)
+    {
+        if (!_terminated && _onError != null)
+            await _onError(ex.Message);
+    }
+
+    private static T Deserialize<T>(string json)
+        => JsonSerializer.Deserialize<T>(json) ?? throw new JsonException($"The compiler worker returned no {typeof(T).Name}");
+
+    private async Task HandleEventAsync(string json)
+    {
+        if (WorkerEvent.FromJson(json) is WorkerLog log && _onLog != null)
+            await _onLog(new CompilerLog(log.Message, log.Severity));
     }
 }

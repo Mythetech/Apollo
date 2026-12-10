@@ -38,7 +38,8 @@ public class TestingStateTests : ApolloBaseTestContext
             _messageBus,
             Substitute.For<ILogger<CompilerState>>(),
             Substitute.For<UserAssemblyStore>(),
-            new NuGetState(Substitute.For<INuGetService>(), Substitute.For<INuGetStorageService>(), Substitute.For<ILogger<NuGetState>>()));
+            new NuGetState(Substitute.For<INuGetService>(), Substitute.For<INuGetStorageService>(), Substitute.For<ILogger<NuGetState>>()),
+            TimeProvider.System);
         _solutionsState = new SolutionsState(_compilerState, _messageBus, Substitute.For<ISolutionSaveService>(), Substitute.For<IHostingService>());
         _testingState = new TestingState(_compilerState, _solutionsState, _console);
 

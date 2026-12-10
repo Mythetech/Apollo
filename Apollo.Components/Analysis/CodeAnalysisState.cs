@@ -63,6 +63,7 @@ public class CodeAnalysisState
     }
 
     private ICodeAnalysisWorker? _workerProxy;
+    private Task<bool>? _start;
     
     public CodeAnalysisState(
         ICodeAnalysisWorkerFactory workerFactory, 
@@ -138,16 +139,13 @@ public class CodeAnalysisState
 
         await EnsureSolutionSyncedAsync();
 
-        var bytes = await _workerProxy!.GetCompletionAsync(code, completion);
-        if (bytes == null || bytes.Length == 0)
+        var json = await _workerProxy!.GetCompletionAsync(code, completion);
+        if (string.IsNullOrEmpty(json))
             return null;
 
         try 
         {
-            var response = JsonSerializer.Deserialize<ResponsePayload>(
-                System.Text.Encoding.UTF8.GetString(bytes),
-                JsonOptions
-            );
+            var response = JsonSerializer.Deserialize<ResponsePayload>(json, JsonOptions);
 
             if (response?.Payload == null)
                 return null;
@@ -179,12 +177,12 @@ public class CodeAnalysisState
             Uri = uri,
         };
         
-        byte[]? bytes = await _workerProxy.GetDiagnosticsAsync(JsonSerializer.Serialize(request));
+        var json = await _workerProxy.GetDiagnosticsAsync(JsonSerializer.Serialize(request));
 
-        if (bytes == null || bytes.Length == 0)
+        if (string.IsNullOrEmpty(json))
             return [];
         
-        var diagnostics = JsonSerializer.Deserialize<DiagnosticsResponseWrapper>(bytes, JsonOptions)?.Payload;
+        var diagnostics = JsonSerializer.Deserialize<DiagnosticsResponseWrapper>(json, JsonOptions)?.Payload;
         
         return diagnostics?.ToList() ?? [];
     }
@@ -306,14 +304,11 @@ public class CodeAnalysisState
 
         try
         {
-            var bytes = await _workerProxy.GetQuickInfoAsync(code, JsonSerializer.Serialize(request));
-            if (bytes == null || bytes.Length == 0)
+            var json = await _workerProxy.GetQuickInfoAsync(code, JsonSerializer.Serialize(request));
+            if (string.IsNullOrEmpty(json))
                 return QuickInfoResult.Empty;
 
-            var response = JsonSerializer.Deserialize<ResponsePayload>(
-                System.Text.Encoding.UTF8.GetString(bytes),
-                JsonOptions
-            );
+            var response = JsonSerializer.Deserialize<ResponsePayload>(json, JsonOptions);
 
             if (response?.Payload == null)
                 return QuickInfoResult.Empty;
@@ -343,14 +338,11 @@ public class CodeAnalysisState
 
         try
         {
-            var bytes = await _workerProxy.GetSignatureHelpAsync(code, JsonSerializer.Serialize(request));
-            if (bytes == null || bytes.Length == 0)
+            var json = await _workerProxy.GetSignatureHelpAsync(code, JsonSerializer.Serialize(request));
+            if (string.IsNullOrEmpty(json))
                 return null;
 
-            var response = JsonSerializer.Deserialize<ResponsePayload>(
-                System.Text.Encoding.UTF8.GetString(bytes),
-                JsonOptions
-            );
+            var response = JsonSerializer.Deserialize<ResponsePayload>(json, JsonOptions);
 
             if (response?.Payload == null)
                 return null;
@@ -388,16 +380,13 @@ public class CodeAnalysisState
 
         try
         {
-            var bytes = await _workerProxy.GetSemanticTokensAsync(JsonSerializer.Serialize(request, JsonOptions));
-            if (bytes == null || bytes.Length == 0)
+            var json = await _workerProxy.GetSemanticTokensAsync(JsonSerializer.Serialize(request, JsonOptions));
+            if (string.IsNullOrEmpty(json))
             {
                 return SemanticTokensResult.Empty;
             }
 
-            var response = JsonSerializer.Deserialize<ResponsePayload>(
-                System.Text.Encoding.UTF8.GetString(bytes),
-                JsonOptions
-            );
+            var response = JsonSerializer.Deserialize<ResponsePayload>(json, JsonOptions);
 
             if (response?.Payload == null)
             {
@@ -420,20 +409,42 @@ public class CodeAnalysisState
 
     public async Task StartAsync()
     {
-        if (Disabled || _workerProxy != null)
+        if (Disabled)
             return;
-        
-        _workerProxy = await _workerFactory.CreateAsync();
-        _solutionSyncPending = true;
 
-        _workerProxy.OnError(HandleError);
-        _workerProxy.OnLog(HandleLog);
+        var start = _start ??= StartWorkerAsync();
+        if (!await start && _start == start)
+            _start = null;
+    }
 
-        while (!_workerReady)
+    private async Task<bool> StartWorkerAsync()
+    {
+        ICodeAnalysisWorker? worker = null;
+        try
         {
-            await Task.Yield();
-            await Task.Delay(100);
+            worker = await _workerFactory.CreateAsync();
+            _workerProxy = worker;
+            _solutionSyncPending = true;
+
+            worker.OnError(HandleError);
+            worker.OnLog(HandleLog);
+
+            await worker.InitializeAsync();
         }
+        catch (Exception)
+        {
+            // A worker that disabling analysis terminated did not fail to start.
+            if (worker == null || _workerProxy == worker)
+            {
+                _console.AddError("Code analysis failed to start");
+                await TerminateWorkerAsync();
+            }
+
+            await NotifyCodeAnalysisStatusChanged();
+            return false;
+        }
+
+        _workerReady = true;
 
         if (_userAssemblyStore.HasAssembly)
         {
@@ -441,6 +452,7 @@ public class CodeAnalysisState
         }
 
         await NotifyCodeAnalysisStatusChanged();
+        return true;
     }
     
     private Task HandleError(string error)
@@ -449,24 +461,19 @@ public class CodeAnalysisState
         return Task.CompletedTask;
     }
 
-    private async Task HandleLog(LogMessage log)
+    private Task HandleLog(LogMessage log)
     {
-        if (!_workerReady && log.Message.StartsWith("Analysis worker ready"))
-        {
-            _workerReady = true;
-            await NotifyCodeAnalysisStatusChanged();
-        }
-        
         _console.AddLog(log.Message, (ConsoleSeverity)log.Severity);
+        return Task.CompletedTask;
     }
     
     private async Task TerminateWorkerAsync()
     {
-        if (_workerProxy != null)
-        {
-            await _workerProxy.TerminateAsync();
-            _workerProxy = null;
-            _workerReady = false;
-        }
+        var worker = _workerProxy;
+        _workerProxy = null;
+        _workerReady = false;
+        _start = null;
+        if (worker != null)
+            await worker.TerminateAsync();
     }
 }

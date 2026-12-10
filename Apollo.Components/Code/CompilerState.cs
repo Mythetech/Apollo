@@ -10,6 +10,7 @@ using Apollo.Components.Solutions.Events;
 using Apollo.Contracts.Compilation;
 using Apollo.Contracts.Solutions;
 using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
 using Microsoft.VisualStudio.TestPlatform.Utilities;
 using MudBlazor.Extensions;
 using Assembly = System.Reflection.Assembly;
@@ -33,8 +34,12 @@ public class CompilerState
     private readonly ILogger<CompilerState> _logger;
     private readonly UserAssemblyStore _userAssemblyStore;
     private readonly NuGetState _nuGetState;
+    private readonly TimeProvider _timeProvider;
+    private readonly SemaphoreSlim _buildGate = new(1, 1);
     public event Func<Task>? OnCompilerStatusChanged;
     private bool _workerReady = false;
+    private Task<bool>? _start;
+    private bool _running;
 
     public const int MaxExecutionTime = 10;
     
@@ -56,7 +61,7 @@ public class CompilerState
 
     public CompilerState(ICompilerWorkerFactory compilerWorkerFactory, ConsoleOutputService console,
         IMessageBus messageBus, ILogger<CompilerState> logger, UserAssemblyStore userAssemblyStore,
-        NuGetState nuGetState)
+        NuGetState nuGetState, TimeProvider timeProvider)
     {
         _compilerWorkerFactory = compilerWorkerFactory;
         _console = console;
@@ -64,101 +69,144 @@ public class CompilerState
         _logger = logger;
         _userAssemblyStore = userAssemblyStore;
         _nuGetState = nuGetState;
-
-        StartInternal();
+        _timeProvider = timeProvider;
     }
 
-    private async void StartInternal()
+    public async Task StartAsync()
     {
-        await StartAsync();
+        var start = _start ??= StartWorkerAsync();
+        if (!await start && _start == start)
+            _start = null;
     }
 
-    private async Task StartAsync()
+    private async Task<bool> StartWorkerAsync()
     {
-        if (_workerProxy != null)
-            return;
-        
         Status = CompilerStatus.Initializing;
         await NotifyCompilerStatusChanged();
-        
-        _workerProxy = await _compilerWorkerFactory.CreateAsync();
 
-        _workerProxy.OnError(HandleError);
-
-        _workerProxy.OnLog(HandleLog);
-
-        while (!_workerReady)
+        try
         {
-            await Task.Yield();
-            await Task.Delay(50);
-        }
+            _workerProxy = await _compilerWorkerFactory.CreateAsync();
+            _workerProxy.OnError(HandleError);
+            _workerProxy.OnLog(HandleLog);
+            await _workerProxy.InitializeAsync();
 
-        Status = CompilerStatus.Idle;
-        await NotifyCompilerStatusChanged();
+            _workerReady = true;
+            Status = CompilerStatus.Idle;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Compiler failed to start");
+            _console.AddLog("Compiler failed to start", ConsoleSeverity.Error);
+            await TerminateWorkerAsync();
+            Status = CompilerStatus.Uninitialized;
+            return false;
+        }
+        finally
+        {
+            await NotifyCompilerStatusChanged();
+        }
     }
     
     private async Task FocusConsoleTabAsync() => await _messageBus.PublishAsync(new FocusTab("Console Output"));
     
     public async Task BuildAsync(SolutionModel solution)
     {
-        if (Status == CompilerStatus.Uninitialized)
-        {
-            await StartAsync();
-        }
-
+        await StartAsync();
         await FocusConsoleTabAsync();
 
-        if (Status != CompilerStatus.Idle)
+        if (Status != CompilerStatus.Idle || !await _buildGate.WaitAsync(0))
             return;
-        
-        _workerProxy.OnCompileCompleted(HandleBuildComplete);
 
-        await RequestBuildAsync(solution);
+        try
+        {
+            await BuildWorkerAsync(solution);
+        }
+        finally
+        {
+            _buildGate.Release();
+        }
     }
 
     public async Task ExecuteAsync(SolutionModel solution)
     {
-        if (Status == CompilerStatus.Uninitialized)
-        {
-            await StartAsync();
-        }
+        await StartAsync();
 
-        while (Status == CompilerStatus.Building)
-        {
-            await Task.Delay(50);
-        }
-
-        if (Status != CompilerStatus.Idle)
+        if (_running)
             return;
-        
-        await FocusConsoleTabAsync();
 
-        Status = CompilerStatus.Executing;
-        await NotifyCompilerStatusChanged();
-        
-        _workerProxy.OnCompileCompleted(RunBuildAsync);
+        _running = true;
+        await _buildGate.WaitAsync();
+        try
+        {
+            if (Status != CompilerStatus.Idle)
+                return;
 
-        await RequestBuildAsync(solution);
+            await FocusConsoleTabAsync();
+
+            var build = await BuildWorkerAsync(solution);
+            if (build?.Assembly != null)
+                await RunWorkerAsync();
+        }
+        finally
+        {
+            _buildGate.Release();
+            _running = false;
+        }
     }
 
-    private async Task RequestBuildAsync(SolutionModel solution)
+    private async Task<CompilationReferenceResult?> BuildWorkerAsync(SolutionModel solution)
     {
         Status = CompilerStatus.Building;
         await NotifyCompilerStatusChanged();
-        
-        _stopwatch.Restart();
-        
-        _console.AddLog("Requesting build", ConsoleSeverity.Debug);
-        
-        var contract = solution.ToContract();
-        contract.NuGetReferences = await LoadNuGetReferencesAsync();
-        
-        if (contract.NuGetReferences.Count > 0)
+
+        try
         {
-            _console.AddLog($"Including {contract.NuGetReferences.Count} NuGet assembly references", ConsoleSeverity.Debug);
+            _stopwatch.Restart();
+
+            _console.AddLog("Requesting build", ConsoleSeverity.Debug);
+
+            var references = await TryLoadNuGetReferencesAsync();
+            if (references == null)
+                return null;
+
+            var contract = solution.ToContract();
+            contract.NuGetReferences = references;
+
+            if (contract.NuGetReferences.Count > 0)
+            {
+                _console.AddLog($"Including {contract.NuGetReferences.Count} NuGet assembly references", ConsoleSeverity.Debug);
+            }
+
+            var result = await _workerProxy!.BuildAsync(contract);
+            await HandleBuildComplete(result);
+            return result;
         }
-        
-        await _workerProxy.RequestBuildAsync(contract);
+        catch (JSException)
+        {
+            // The worker proxy has already reported it.
+            return null;
+        }
+        finally
+        {
+            Status = CompilerStatus.Idle;
+            await NotifyCompilerStatusChanged();
+        }
+    }
+
+    private async Task<List<NuGetReference>?> TryLoadNuGetReferencesAsync()
+    {
+        try
+        {
+            return await LoadNuGetReferencesAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Loading the installed NuGet packages failed");
+            _console.AddLog("Could not load the installed NuGet packages", ConsoleSeverity.Error);
+            return null;
+        }
     }
 
     private async Task<List<NuGetReference>> LoadNuGetReferencesAsync()
@@ -192,15 +240,10 @@ public class CompilerState
         return Task.CompletedTask;
     }
 
-    private async Task HandleLog(CompilerLog log)
+    private Task HandleLog(CompilerLog log)
     {
-        if(!_workerReady && log.Message.StartsWith("Worker ready"))
-        {
-            _workerReady = true;
-            await NotifyCompilerStatusChanged();
-        }
-        
         _console.AddLog(log.Message, (ConsoleSeverity)log.Severity);
+        return Task.CompletedTask;
     }
 
     private async Task HandleBuildComplete(CompilationReferenceResult result)
@@ -235,55 +278,23 @@ public class CompilerState
                     _console.AddLog(log, ConsoleSeverity.Info);
             }
         }
+    }
 
-        Status = CompilerStatus.Idle;
+    private async Task RunWorkerAsync()
+    {
+        Status = CompilerStatus.Executing;
         await NotifyCompilerStatusChanged();
-    }
 
-    private async Task RunBuildAsync(CompilationReferenceResult result)
-{
-    await HandleBuildComplete(result);
+        _console.AddLog("Starting execution of the compiled assembly...", ConsoleSeverity.Debug);
+        _stopwatch.Restart();
 
-    if (result.Assembly == null)
-    {
-        return;
-    }
-
-    Status = CompilerStatus.Executing;
-    await NotifyCompilerStatusChanged();
-
-    _console.AddLog("Starting execution of the compiled assembly...", ConsoleSeverity.Debug);
-
-    using var cancellationTokenSource = new CancellationTokenSource();
-    var executionCompleted = false;
-
-    _workerProxy.OnExecuteCompleted(async executionResult =>
-    {
-        if (executionCompleted) return; 
-        executionCompleted = true;
-
-            
-        await cancellationTokenSource?.CancelAsync();
-        
-        await HandleExecuteCompleted(executionResult);
-    });
-
-    _stopwatch.Restart();
-
-    try
-    {
-        await _workerProxy.RequestExecuteAsync(result.Assembly);
-
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(MaxExecutionTime), _timeProvider);
         try
         {
-            cancellationTokenSource.CancelAfter(TimeSpan.FromSeconds(MaxExecutionTime));
-            await Task.Delay(Timeout.Infinite, cancellationTokenSource.Token);
+            var result = await _workerProxy!.ExecuteAsync(limit.Token);
+            HandleExecuteCompleted(result);
         }
-        catch (OperationCanceledException)
-        {
-        }
-
-        if (!executionCompleted)
+        catch (OperationCanceledException) when (limit.IsCancellationRequested)
         {
             _console.AddLog($"Execution exceeded max time of {MaxExecutionTime}s. Terminating worker...", ConsoleSeverity.Error);
             await TerminateWorkerAsync();
@@ -292,20 +303,22 @@ public class CompilerState
             await NotifyCompilerStatusChanged();
             await StartAsync();
         }
-    }
-    finally
-    {
-        if (_stopwatch.IsRunning)
+        catch (JSException)
+        {
+            // The worker proxy has already reported it.
+        }
+        finally
         {
             _stopwatch.Stop();
+            if (Status == CompilerStatus.Executing)
+            {
+                Status = CompilerStatus.Idle;
+                await NotifyCompilerStatusChanged();
+            }
         }
-        
-        Status = CompilerStatus.Idle;
-        await NotifyCompilerStatusChanged();
     }
-}
 
-    private async Task HandleExecuteCompleted(ExecutionResult result)
+    private void HandleExecuteCompleted(ExecutionResult result)
     {
         if (result.Messages?.Count > 0)
         {
@@ -328,9 +341,6 @@ public class CompilerState
         _stopwatch.Stop();
         
         _console.AddLog($"Total request execution time {_stopwatch.ElapsedMilliseconds}ms", ConsoleSeverity.Debug);
-
-        Status = CompilerStatus.Idle;
-        await NotifyCompilerStatusChanged();
     }
     
     private async Task TerminateWorkerAsync()
@@ -339,7 +349,9 @@ public class CompilerState
         {
             await _workerProxy.TerminateAsync();
             _workerProxy = null;
-            _workerReady = false;
         }
+
+        _workerReady = false;
+        _start = null;
     }
 }

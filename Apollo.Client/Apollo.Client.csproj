@@ -12,10 +12,10 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="KristofferStrube.Blazor.WebWorkers" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" />
         <PackageReference Include="Microsoft.Extensions.Configuration.FileExtensions" />
+        <PackageReference Include="Microsoft.TypeScript.MSBuild" PrivateAssets="all" />
         <PackageReference Include="Mythetech.Framework.WebAssembly" />
         <PackageReference Include="System.Reflection.MetadataLoadContext" />
         <PackageReference Include="System.Security.Permissions" />
@@ -76,6 +76,7 @@
       <Content Update="wwwroot\assemblies\System.Console.dll">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </Content>
+      <Content Update="tsconfig.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
       <Content Update="wwwroot\apollo-logo.png">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
@@ -92,5 +93,17 @@
     <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
       <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>
+
+    <PropertyGroup>
+        <TypeScriptSourceMap>false</TypeScriptSourceMap>
+        <TypeScriptTarget>ES2022</TypeScriptTarget>
+    </PropertyGroup>
+
+    <!-- The SDK collects wwwroot before compile, where the TypeScript task normally runs, so compile the scripts first. -->
+    <Target Name="CompileTypeScriptBeforeStaticWebAssets" BeforeTargets="ResolveProjectStaticWebAssets" DependsOnTargets="SetTscExecutable;RunTscCompile">
+        <ItemGroup>
+            <Content Include="wwwroot/workers/*.js" Exclude="@(Content)" />
+        </ItemGroup>
+    </Target>
 
 </Project>

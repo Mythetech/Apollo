@@ -1,8 +1,5 @@
-using Apollo.Analysis;
-using Apollo.Client.Code;
 using Apollo.Components.Analysis;
-using Apollo.Components.Code;
-using KristofferStrube.Blazor.WebWorkers;
+using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
 namespace Apollo.Client.Analysis;
@@ -10,19 +7,14 @@ namespace Apollo.Client.Analysis;
 public class CodeAnalysisWorkerFactory : ICodeAnalysisWorkerFactory
 {
     private readonly IJSRuntime _jsRuntime;
-    private readonly CodeAnalysisConsoleService _console;
+    private readonly NavigationManager _navigation;
 
-    public CodeAnalysisWorkerFactory(IJSRuntime jSRuntime, CodeAnalysisConsoleService console)
+    public CodeAnalysisWorkerFactory(IJSRuntime jsRuntime, NavigationManager navigation)
     {
-        _jsRuntime = jSRuntime;
-        _console = console;
+        _jsRuntime = jsRuntime;
+        _navigation = navigation;
     }
 
     public async Task<ICodeAnalysisWorker> CreateAsync()
-    {
-        var worker = await SlimWorker.CreateAsync(_jsRuntime, "Apollo.Analysis.Worker", null);
-        var proxy = new CodeAnalysisWorkerProxy(worker, _jsRuntime, _console);
-        await proxy.InitializeMessageListener();
-        return proxy;
-    }
+        => await CodeAnalysisWorkerProxy.CreateAsync(_jsRuntime, _navigation.BaseUri);
 }

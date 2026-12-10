@@ -1,225 +1,109 @@
-using System.Collections.Concurrent;
 using System.Text.Json;
-using Apollo.Components.Console;
+using Apollo.Client.Workers;
 using Apollo.Components.Hosting;
 using Apollo.Contracts.Hosting;
 using Apollo.Contracts.Workers;
 using Apollo.Hosting;
-using Apollo.Infrastructure.Workers;
-using KristofferStrube.Blazor.DOM;
-using KristofferStrube.Blazor.WebWorkers;
-using KristofferStrube.Blazor.Window;
 using Microsoft.JSInterop;
 
 namespace Apollo.Client.Hosting;
 
-public class HostingWorkerProxy : IHostingWorker
+public sealed class HostingWorkerProxy : IHostingWorker
 {
-    private readonly SlimWorker _worker;
-    private readonly Dictionary<string, Delegate> _callbacks = new();
-    private readonly ConcurrentDictionary<string, TaskCompletionSource<string>> _pendingRequests = new();
-    private readonly IJSRuntime _jsRuntime;
-    private readonly WebHostConsoleService _console;
-    private int _requestCounter;
+    private const string WorkerAssembly = "Apollo.Hosting.Worker";
+    private const string Exports = "Apollo.Hosting.Worker.HostingWorker.";
 
-    private static readonly JsonSerializerOptions SerializerOptions = new()
+    private readonly string _baseUri;
+    private WebWorkerClient _worker = null!;
+    private Func<LogMessage, Task>? _onLog;
+    private Func<string, Task>? _onError;
+    private Func<IReadOnlyList<RouteInfo>, Task>? _onRoutesDiscovered;
+    private bool _terminated;
+
+    private HostingWorkerProxy(string baseUri)
     {
-        PropertyNameCaseInsensitive = true,
-        WriteIndented = false
-    };
-
-    protected internal HostingWorkerProxy(SlimWorker worker, IJSRuntime jsRuntime, WebHostConsoleService console)
-    {
-        _worker = worker;
-        _jsRuntime = jsRuntime;
-        _console = console;
-    }
-    
-    internal async Task InitializeMessageListener()
-    {
-        var eventListener = await EventListener<MessageEvent>.CreateAsync(_jsRuntime, async e =>
-        {
-            object? data = await e.Data.GetValueAsync();
-            if (data is string json)
-            {
-                var message = JsonSerializer.Deserialize<WorkerMessage>(json);
-                if (message == null)
-                {
-                    _console.AddWarning("Failed to deserialize worker message");
-                    return;
-                }
-
-                _console.AddDebug($"Processing message action: {message.Action}");
-
-                switch (message.Action)
-                {
-                    case StandardWorkerActions.Log:
-                        if (_callbacks.TryGetValue(StandardWorkerActions.Log, out var logCallback) &&
-                            logCallback is Func<LogMessage, Task> typedLogCallback)
-                        {
-                            var log = JsonSerializer.Deserialize<LogMessage>(message.Payload);
-                            if (log != null)
-                            {
-                                await typedLogCallback.Invoke(log);
-                            }
-                        }
-
-                        break;
-
-                    case StandardWorkerActions.Error:
-                        if (_callbacks.TryGetValue(StandardWorkerActions.Error, out var errorCallback) &&
-                            errorCallback is Func<string, Task> typedErrorCallback)
-                        {
-                            var error = message.Payload;
-                            if (error != null)
-                            {
-                                await typedErrorCallback.Invoke(error);
-                            }
-                        }
-
-                        break;
-                    case WorkerActions.RoutesDiscovered:
-                        _console.AddDebug("Processing routes_discovered message");
-                        if (_callbacks.TryGetValue(WorkerActions.RoutesDiscovered, out var routesCallback))
-                        {
-                            _console.AddDebug($"Found routes callback: {routesCallback?.GetType().Name}");
-                            if (routesCallback is Func<IReadOnlyList<RouteInfo>, Task> typedRoutesCallback)
-                            {
-                                _console.AddDebug($"Received routes message: {message.Payload}");
-                                var routes = JsonSerializer.Deserialize<List<RouteInfo>>(message.Payload);
-                                if (routes != null)
-                                {
-                                    _console.AddDebug($"Deserialized {routes.Count} routes");
-                                    await typedRoutesCallback.Invoke(routes);
-                                }
-                                else
-                                {
-                                    _console.AddWarning("Failed to deserialize routes");
-                                }
-                            }
-                            else
-                            {
-                                _console.AddWarning($"Routes callback was wrong type: {routesCallback?.GetType().Name}");
-                            }
-                        }
-                        else
-                        {
-                            _console.AddWarning("No routes callback registered");
-                        }
-                        break;
-                    case WorkerActions.RouteResponse:
-                        HandleRouteResponse(message.Payload);
-                        break;
-                    case "":
-                        break;
-
-                    default:
-                        _console.AddWarning($"Unknown event: {message.Action}");
-                        _console.AddDebug(JsonSerializer.Serialize(message.Payload));
-                        break;
-                }
-            }
-
-        });
-
-        await _worker.AddOnMessageEventListenerAsync(eventListener);
+        _baseUri = baseUri;
     }
 
-    private void HandleRouteResponse(string payload)
+    internal static async Task<HostingWorkerProxy> CreateAsync(IJSRuntime js, string baseUri)
     {
-        try
-        {
-            var response = JsonSerializer.Deserialize<RouteResponse>(payload, SerializerOptions);
-            if (response == null)
-            {
-                _console.AddWarning($"Failed to deserialize route response: {payload}");
-                return;
-            }
-
-            _console.AddInfo($"Response received for {response.RequestId}: {response.StatusCode}");
-
-            if (_pendingRequests.TryRemove(response.RequestId, out var tcs))
-            {
-                tcs.TrySetResult(response.Body);
-            }
-            else
-            {
-                _console.AddWarning($"No pending request found for {response.RequestId}");
-            }
-        }
-        catch (Exception ex)
-        {
-            _console.AddError($"Error handling route response: {ex.Message}");
-        }
+        var proxy = new HostingWorkerProxy(baseUri);
+        proxy._worker = await WebWorkerClient.CreateAsync(js, WorkerAssembly, proxy.HandleEventAsync, WorkerTimeouts.RuntimeStart);
+        return proxy;
     }
 
-    public void OnLog(Func<LogMessage, Task> callback)
-    {
-        _callbacks[StandardWorkerActions.Log] = callback;
-    }
+    public void OnLog(Func<LogMessage, Task> callback) => _onLog = callback;
 
-    public void OnError(Func<string, Task> callback)
-    {
-         _callbacks[StandardWorkerActions.Error] = callback;
-    }
+    public void OnError(Func<string, Task> callback) => _onError = callback;
 
-    public void OnRoutesDiscovered(Func<IReadOnlyList<RouteInfo>, Task> callback)
-    {
-        _callbacks[WorkerActions.RoutesDiscovered] = callback;
-    }
+    public void OnRoutesDiscovered(Func<IReadOnlyList<RouteInfo>, Task> callback) => _onRoutesDiscovered = callback;
 
-    public async Task TerminateAsync()
-    {
-        await _worker.DisposeAsync();
-    }
+    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+        => await ReportFailuresAsync(() => _worker.InvokeVoidAsync(Exports + "InitializeAsync", [_baseUri], WorkerTimeouts.Initialize, cancellationToken));
 
-    public async Task RunAsync(string code)
-    {
-        var msg = new WorkerMessage()
-        {
-            Action = WorkerActions.Run,
-            Payload = code
-        };
-        
-        _console.AddDebug($"Requesting solution run");
-        await _worker.PostMessageAsync(msg.ToSerialized());
-    }
+    public async Task RunAsync(string solutionJson)
+        => await ReportFailuresAsync(() => _worker.InvokeVoidAsync(Exports + "RunAsync", [solutionJson], WorkerTimeouts.None));
 
     public async Task<string> SendAsync(HttpMethodType method, string path, string? body = default)
     {
-        var requestId = $"req_{Interlocked.Increment(ref _requestCounter)}_{DateTimeOffset.UtcNow.Ticks}";
-        var tcs = new TaskCompletionSource<string>();
-        
-        _pendingRequests[requestId] = tcs;
-        
-        var request = new RouteRequest(method, path, body, requestId);
-        var msg = new WorkerMessage()
-        {
-            Action = WorkerActions.Send,
-            Payload = JsonSerializer.Serialize(request, SerializerOptions)
-        };
-        
-        await _worker.PostMessageAsync(msg.ToSerialized());
-
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        cts.Token.Register(() =>
-        {
-            if (_pendingRequests.TryRemove(requestId, out var pendingTcs))
-            {
-                pendingTcs.TrySetException(new TimeoutException($"Request {requestId} timed out"));
-            }
-        });
-
-        return await tcs.Task;
+        var request = JsonSerializer.Serialize(new RouteRequest(method, path, body));
+        var json = await ReportFailuresAsync(() => _worker.InvokeAsync<string>(Exports + "HandleRequest", [request], WorkerTimeouts.Request));
+        var response = JsonSerializer.Deserialize<RouteResponse>(json)
+                       ?? throw new JsonException("The hosting worker returned no response");
+        return response.Body;
     }
 
-    public async Task StopAsync()
+    public async Task StopAsync(CancellationToken cancellationToken = default)
+        => await ReportFailuresAsync(() => _worker.InvokeVoidAsync(Exports + "StopAsync", [], WorkerTimeouts.None, cancellationToken));
+
+    public async Task TerminateAsync()
     {
-        var msg = new WorkerMessage()
+        _terminated = true;
+        await _worker.DisposeAsync();
+    }
+
+    private async Task ReportFailuresAsync(Func<Task> request)
+    {
+        try
         {
-            Action = WorkerActions.Stop,
-            Payload = ""
-        };
-        await _worker.PostMessageAsync(msg.ToSerialized());
+            await request();
+        }
+        catch (JSException ex)
+        {
+            await ReportAsync(ex);
+            throw;
+        }
+    }
+
+    private async Task<T> ReportFailuresAsync<T>(Func<Task<T>> request)
+    {
+        try
+        {
+            return await request();
+        }
+        catch (JSException ex)
+        {
+            await ReportAsync(ex);
+            throw;
+        }
+    }
+
+    private async Task ReportAsync(JSException ex)
+    {
+        if (!_terminated && _onError != null)
+            await _onError(ex.Message);
+    }
+
+    private async Task HandleEventAsync(string json)
+    {
+        switch (WorkerEvent.FromJson(json))
+        {
+            case WorkerLog log when _onLog != null:
+                await _onLog(new LogMessage(log.Message, log.Severity, log.Timestamp));
+                break;
+            case RoutesDiscovered discovered when _onRoutesDiscovered != null:
+                await _onRoutesDiscovered(discovered.Routes);
+                break;
+        }
     }
 }

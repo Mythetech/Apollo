@@ -1,14 +1,11 @@
+using System.Runtime.Versioning;
 using System.Text;
-using System.Text.Json;
-using Apollo.Contracts.Compilation;
 using Apollo.Contracts.Workers;
 using Apollo.Infrastructure.Workers;
-using KristofferStrube.Blazor.WebWorkers;
 
 namespace Apollo.Compilation.Worker;
 
-using System.IO;
-
+[SupportedOSPlatform("browser")]
 class WorkerConsoleWriter : TextWriter
 {
     private readonly StringBuilder _buffer = new();
@@ -55,11 +52,6 @@ class WorkerConsoleWriter : TextWriter
         var message = _buffer.ToString();
         _buffer.Clear();
         
-        var logModel = new CompilerLog(message, LogSeverity.Information);
-        Imports.PostMessage(JsonSerializer.Serialize(new WorkerMessage
-        {
-            Action = "log",
-            Payload = JsonSerializer.Serialize(logModel)
-        }));
+        WorkerEvents.Log(message, LogSeverity.Information);
     }
 }

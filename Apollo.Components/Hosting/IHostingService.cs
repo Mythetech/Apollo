@@ -8,6 +8,7 @@ using Apollo.Components.Solutions;
 using Apollo.Contracts.Hosting;
 using Apollo.Contracts.Solutions;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 
 namespace Apollo.Components.Hosting;
 
@@ -30,15 +31,17 @@ public interface IHostingService
 
 public class HostingService : IHostingService
 {
+    public static readonly TimeSpan StopLimit = TimeSpan.FromSeconds(5);
+
     private readonly IHostingWorkerFactory _factory;
     private readonly WebHostConsoleService _console;
     private readonly IMessageBus _bus;
     private readonly NuGetState _nuGetState;
+    private readonly TimeProvider _timeProvider;
     private IHostingWorker? _hostingWorker;
+    private Task<IHostingWorker?>? _start;
     private System.Timers.Timer? _uptimeTimer;
     private DateTime _startTime;
-    
-    private bool _workerReady;
     
     private IReadOnlyList<RouteViewModel>? _routes = default;
 
@@ -68,12 +71,14 @@ public class HostingService : IHostingService
             await OnRoutesChanged.Invoke();
     }
 
-    public HostingService(IHostingWorkerFactory factory, WebHostConsoleService console, IMessageBus bus, NuGetState nuGetState)
+    public HostingService(IHostingWorkerFactory factory, WebHostConsoleService console, IMessageBus bus, NuGetState nuGetState,
+        TimeProvider timeProvider)
     {
         _factory = factory;
         _console = console;
         _bus = bus;
         _nuGetState = nuGetState;
+        _timeProvider = timeProvider;
         State = HostingStates.Uninitialized;
     }
 
@@ -81,7 +86,14 @@ public class HostingService : IHostingService
 
     public async Task RunAsync(SolutionModel solution)
     {
-        _hostingWorker ??= await InitializeWorkerAsync();
+        var start = _start ??= InitializeWorkerAsync();
+        var worker = await start;
+        if (worker == null)
+        {
+            if (_start == start)
+                _start = null;
+            return;
+        }
 
         State = HostingStates.Hosting;
         _startTime = DateTime.UtcNow;
@@ -91,8 +103,24 @@ public class HostingService : IHostingService
         
         var contract = solution.ToContract();
         contract.NuGetReferences = await LoadNuGetReferencesAsync();
-        
-        await _hostingWorker.RunAsync(JsonSerializer.Serialize(contract));
+
+        try
+        {
+            await worker.RunAsync(JsonSerializer.Serialize(contract));
+        }
+        catch (JSException)
+        {
+            if (_hostingWorker != worker)
+            {
+                _console.AddDebug("The Web API run ended when the host restarted");
+                return;
+            }
+
+            StopUptimeTimer();
+            State = HostingStates.Initialized;
+            await NotifyStateChangedAsync();
+            return;
+        }
         
         await _bus.PublishAsync(new HostWorkerSolutionRunRequested(contract));  
     }
@@ -131,51 +159,74 @@ public class HostingService : IHostingService
         if (_hostingWorker == null)
             return;
 
-        await _hostingWorker.StopAsync();
-        State = HostingStates.Initialized;
+        using var limit = new CancellationTokenSource(StopLimit, _timeProvider);
+        try
+        {
+            await _hostingWorker.StopAsync(limit.Token);
+            State = HostingStates.Initialized;
+        }
+        catch (OperationCanceledException) when (limit.IsCancellationRequested)
+        {
+            _console.AddWarning("The Web API did not stop in time, restarting the host");
+            await TerminateWorkerAsync();
+        }
+        catch (JSException)
+        {
+            // The worker proxy has already reported it.
+            await TerminateWorkerAsync();
+        }
         
         await NotifyStateChangedAsync();
-        
-        /*
-        await _hostingWorker.TerminateAsync();
-        _hostingWorker = null;
-        State = HostingStates.Uninitialized;
-        
-        await NotifyStateChangedAsync();
-        */
     }
-    
 
-    private async Task<IHostingWorker> InitializeWorkerAsync()
+    private async Task TerminateWorkerAsync()
+    {
+        var worker = _hostingWorker;
+        _hostingWorker = null;
+        _start = null;
+        State = HostingStates.Uninitialized;
+        if (worker != null)
+            await worker.TerminateAsync();
+    }
+
+    private async Task<IHostingWorker?> InitializeWorkerAsync()
     {
         State = HostingStates.Initializing;
         await _bus.PublishAsync(new FocusTab("Web Host"));
-        _hostingWorker = await _factory.CreateAsync(CancellationToken.None);
-        _hostingWorker.OnError(s =>
+
+        IHostingWorker? worker = null;
+        try
         {
-            _console.AddError(s);
-            return Task.CompletedTask;
-        });
-        _hostingWorker.OnLog(s =>
-        {
-            if (!_workerReady && s.Message.Contains("Hosting worker ready"))
+            worker = await _factory.CreateAsync(CancellationToken.None);
+            worker.OnError(s =>
             {
-                _workerReady = true;
-                State = HostingStates.Initialized;
-            }
-            
-            _console.AddLog(s.Message, (ConsoleSeverity)s.Severity);
-            return Task.CompletedTask;
-        });
-        
-        _hostingWorker.OnRoutesDiscovered(HandleRoutesDiscovered);
-        
-        _console.AddDebug("Host service started worker");
-        
-        while(!_workerReady)
-            await Task.Delay(100);
-        
-        return _hostingWorker;
+                _console.AddError(s);
+                return Task.CompletedTask;
+            });
+            worker.OnLog(s =>
+            {
+                _console.AddLog(s.Message, (ConsoleSeverity)s.Severity);
+                return Task.CompletedTask;
+            });
+            worker.OnRoutesDiscovered(HandleRoutesDiscovered);
+
+            _console.AddDebug("Host service started worker");
+
+            await worker.InitializeAsync();
+            _hostingWorker = worker;
+            State = HostingStates.Initialized;
+            return worker;
+        }
+        catch (Exception)
+        {
+            _console.AddError("The web host failed to start");
+            if (worker != null)
+                await worker.TerminateAsync();
+
+            State = HostingStates.Uninitialized;
+            await NotifyStateChangedAsync();
+            return null;
+        }
     }
 
     protected async Task HandleRoutesDiscovered(IReadOnlyList<RouteInfo> routes)
@@ -206,7 +257,9 @@ public class HostingService : IHostingService
         }
         catch (Exception ex)
         {
-            _console.AddError($"Error sending request: {ex.Message}");
+            // The worker proxy has already reported a JSException.
+            if (ex is not JSException)
+                _console.AddError($"The request to {path} failed");
             return $"Error: {ex.Message}";
         }
     }

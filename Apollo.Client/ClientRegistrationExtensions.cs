@@ -7,7 +7,6 @@ using Apollo.Components.Analysis;
 using Apollo.Components.Code;
 using Apollo.Components.Hosting;
 using Apollo.Components.Infrastructure;
-using Apollo.Infrastructure.Resources;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Mythetech.Framework.Infrastructure.Environment;
@@ -46,8 +45,6 @@ public static class ClientRegistrationExtensions
 
         // The Framework assembly scan registers PluginSettingsConsumer, which needs PluginState.
         services.AddSingleton<PluginState>();
-
-        services.AddSingleton<IResourceResolver, ResourceResolver>();
 
         services.AddSingleton<ICompilerWorkerFactory, CompilerWorkerFactory>();
         services.AddSingleton<ICodeAnalysisWorkerFactory, CodeAnalysisWorkerFactory>();
