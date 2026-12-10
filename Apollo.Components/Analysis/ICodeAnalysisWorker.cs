@@ -4,23 +4,23 @@ namespace Apollo.Components.Analysis;
 
 public interface ICodeAnalysisWorker : IWorkerProxy
 {
-    Task<byte[]> GetCompletionAsync(string code, string completionRequestString);
+    Task<string> GetCompletionAsync(string code, string completionRequestString);
 
-    Task<byte[]> GetCompletionResolveAsync(string completionResolveRequestString);
+    Task<string> GetCompletionResolveAsync(string completionResolveRequestString);
 
-    Task<byte[]> GetSignatureHelpAsync(string code, string signatureHelpRequestString);
+    Task<string> GetSignatureHelpAsync(string code, string signatureHelpRequestString);
 
-    Task<byte[]> GetQuickInfoAsync(string code, string quickInfoRequestString);
+    Task<string> GetQuickInfoAsync(string code, string quickInfoRequestString);
 
-    Task<byte[]> GetDiagnosticsAsync(string serializedSolution);
+    Task<string> GetDiagnosticsAsync(string serializedSolution);
     
-    Task<byte[]> UpdateDocumentAsync(string documentUpdateRequest);
+    Task<string> UpdateDocumentAsync(string documentUpdateRequest);
 
-    Task<byte[]> UpdateSolutionAsync(string solutionSyncRequest);
+    Task<string> UpdateSolutionAsync(string solutionSyncRequest);
 
-    Task<byte[]> SetCurrentDocumentAsync(string setCurrentDocumentRequest);
+    Task<string> SetCurrentDocumentAsync(string setCurrentDocumentRequest);
     
-    Task<byte[]> UpdateUserAssemblyAsync(string userAssemblyUpdateRequest);
+    Task<string> UpdateUserAssemblyAsync(string userAssemblyUpdateRequest);
 
-    Task<byte[]> GetSemanticTokensAsync(string semanticTokensRequest);
+    Task<string> GetSemanticTokensAsync(string semanticTokensRequest);
 }

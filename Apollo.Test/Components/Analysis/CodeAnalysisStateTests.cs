@@ -8,8 +8,10 @@ using Apollo.Components.Solutions.Services;
 using Apollo.Contracts.Analysis;
 using Apollo.Contracts.Workers;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.JSInterop;
 using MudBlazor;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Shouldly;
 using Xunit;
 
@@ -31,7 +33,6 @@ public class CodeAnalysisStateTests
     private readonly List<string> _syncPayloads = [];
     private readonly SolutionsState _solutionsState;
     private readonly CodeAnalysisState _state;
-    private Func<LogMessage, Task>? _logCallback;
 
     public CodeAnalysisStateTests()
     {
@@ -47,11 +48,9 @@ public class CodeAnalysisStateTests
         });
         _solutionsState.SwitchSolution(SolutionName);
 
-        _worker.When(w => w.OnLog(Arg.Any<Func<LogMessage, Task>>()))
-            .Do(call => _logCallback = call.Arg<Func<LogMessage, Task>>());
-        _worker.UpdateSolutionAsync(Arg.Do<string>(payload => _syncPayloads.Add(payload))).Returns(Array.Empty<byte>());
-        _worker.GetCompletionAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(Array.Empty<byte>());
-        _worker.GetDiagnosticsAsync(Arg.Any<string>()).Returns(Array.Empty<byte>());
+        _worker.UpdateSolutionAsync(Arg.Do<string>(payload => _syncPayloads.Add(payload))).Returns(string.Empty);
+        _worker.GetCompletionAsync(Arg.Any<string>(), Arg.Any<string>()).Returns(string.Empty);
+        _worker.GetDiagnosticsAsync(Arg.Any<string>()).Returns(string.Empty);
 
         var factory = Substitute.For<ICodeAnalysisWorkerFactory>();
         factory.CreateAsync().Returns(_worker);
@@ -140,13 +139,27 @@ public class CodeAnalysisStateTests
         LastSyncRequest().ActiveDocumentPath.ShouldBeNull();
     }
 
-    private async Task StartWorkerAsync()
+    [Fact(DisplayName = "Starting analysis waits for the worker to initialize")]
+    public async Task StartAsync_AwaitsInitialization()
     {
-        var start = _state.StartAsync();
-        _logCallback.ShouldNotBeNull();
-        await _logCallback(new LogMessage("Analysis worker ready", LogSeverity.Debug, DateTimeOffset.UtcNow));
-        await start;
+        await _state.StartAsync();
+
+        await _worker.Received(1).InitializeAsync(Arg.Any<CancellationToken>());
+        _state.IsReady.ShouldBeTrue();
     }
+
+    [Fact(DisplayName = "A worker that fails to initialize leaves analysis not ready")]
+    public async Task FailedInitialization_LeavesAnalysisNotReady()
+    {
+        _worker.InitializeAsync(Arg.Any<CancellationToken>()).ThrowsAsync(new JSException("boom"));
+
+        await Should.NotThrowAsync(() => _state.StartAsync());
+
+        _state.IsReady.ShouldBeFalse();
+        await _worker.Received(1).TerminateAsync();
+    }
+
+    private async Task StartWorkerAsync() => await _state.StartAsync();
 
     private SolutionSyncRequest LastSyncRequest()
     {

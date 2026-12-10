@@ -168,6 +168,8 @@ public class HostingWorkerProxy : IHostingWorker
         _callbacks[WorkerActions.RoutesDiscovered] = callback;
     }
 
+    public Task InitializeAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
     public async Task TerminateAsync()
     {
         await _worker.DisposeAsync();
