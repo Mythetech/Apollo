@@ -11,9 +11,8 @@ namespace Apollo.Analysis.Worker;
 public static partial class AnalysisWorker
 {
     private static readonly AnalysisLogger Logger = new();
+    private static readonly DiagnosticsCache Diagnostics = new();
     private static MonacoService? _monacoService;
-    private static string _currentFileUri = string.Empty;
-    private static string _currentContent = string.Empty;
 
     private static MonacoService Monaco
         => _monacoService ?? throw new InvalidOperationException("The analysis worker is not initialized");
@@ -86,14 +85,12 @@ public static partial class AnalysisWorker
                 Logger.LogDebug($"Content: {item.Content}");
             }
 
-            if (currentFile?.Path == _currentFileUri && currentFile?.Content == _currentContent)
-                return string.Empty;
-
-            _currentFileUri = currentFile?.Path ?? string.Empty;
-            _currentContent = currentFile?.Content ?? string.Empty;
-
-            Logger.LogTrace($"Analyzing file {_currentFileUri}");
-            return Text(await Monaco.GetDiagnosticsAsync(_currentFileUri, solution));
+            var path = currentFile?.Path ?? string.Empty;
+            return await Diagnostics.GetOrAnalyzeAsync(path, currentFile?.Content ?? string.Empty, async () =>
+            {
+                Logger.LogTrace($"Analyzing file {path}");
+                return Text(await Monaco.GetDiagnosticsAsync(path, solution));
+            });
         }
         catch (Exception ex)
         {
