@@ -10,6 +10,8 @@ public class WebWorkerClientTests : BunitContext
 {
     private const string Assembly = "Apollo.Analysis.Worker";
     private const string Method = "Apollo.Analysis.Worker.AnalysisWorker.GetCompletionAsync";
+    private const string TimedOut = $"Worker method '{Method}' timed out";
+    private const string RejectionWithStack = $"{TimedOut}\nError: {TimedOut}\n    at http://localhost/workers/apollo-worker-client.js:42:24";
 
     private readonly BunitJSModuleInterop _module;
     private readonly BunitJSModuleInterop _worker;
@@ -56,6 +58,28 @@ public class WebWorkerClientTests : BunitContext
         await client.InvokeAsync<string>(Method, [], WorkerTimeouts.None);
 
         _worker.Invocations["invoke"].ShouldHaveSingleItem().Arguments[2].ShouldBe(-1);
+    }
+
+    [Fact(DisplayName = "A rejected request carries the worker's message without the script's stack")]
+    public async Task InvokeAsync_Rejected_KeepsOnlyTheMessage()
+    {
+        _worker.Setup<string>("invoke", _ => true).SetException(new JSException(RejectionWithStack));
+        await using var client = await CreateClientAsync(_ => Task.CompletedTask);
+
+        var ex = await Should.ThrowAsync<JSException>(() => client.InvokeAsync<string>(Method, [], WorkerTimeouts.Request));
+
+        ex.Message.ShouldBe(TimedOut);
+    }
+
+    [Fact(DisplayName = "A rejected request with no result carries the worker's message without the script's stack")]
+    public async Task InvokeVoidAsync_Rejected_KeepsOnlyTheMessage()
+    {
+        _worker.SetupVoid("invoke", _ => true).SetException(new JSException(RejectionWithStack));
+        await using var client = await CreateClientAsync(_ => Task.CompletedTask);
+
+        var ex = await Should.ThrowAsync<JSException>(() => client.InvokeVoidAsync(Method, [], WorkerTimeouts.Request));
+
+        ex.Message.ShouldBe(TimedOut);
     }
 
     [Fact(DisplayName = "Events from the worker reach the callback")]

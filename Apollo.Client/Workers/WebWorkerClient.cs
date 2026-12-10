@@ -35,10 +35,28 @@ public sealed class WebWorkerClient : IAsyncDisposable
     }
 
     public async Task<TResult> InvokeAsync<TResult>(string method, object?[] args, TimeSpan timeout, CancellationToken cancellationToken = default)
-        => await _worker.InvokeAsync<TResult>(InvokeFunction, cancellationToken, method, args, ToMilliseconds(timeout));
+    {
+        try
+        {
+            return await _worker.InvokeAsync<TResult>(InvokeFunction, cancellationToken, method, args, ToMilliseconds(timeout));
+        }
+        catch (JSException ex)
+        {
+            throw WithoutStack(ex);
+        }
+    }
 
     public async Task InvokeVoidAsync(string method, object?[] args, TimeSpan timeout, CancellationToken cancellationToken = default)
-        => await _worker.InvokeVoidAsync(InvokeFunction, cancellationToken, method, args, ToMilliseconds(timeout));
+    {
+        try
+        {
+            await _worker.InvokeVoidAsync(InvokeFunction, cancellationToken, method, args, ToMilliseconds(timeout));
+        }
+        catch (JSException ex)
+        {
+            throw WithoutStack(ex);
+        }
+    }
 
     public async ValueTask DisposeAsync()
     {
@@ -53,6 +71,9 @@ public sealed class WebWorkerClient : IAsyncDisposable
 
         _events.Dispose();
     }
+
+    // Blazor appends the JS stack to a rejected promise's message; the worker's message is the first line.
+    private static JSException WithoutStack(JSException ex) => new(ex.Message.Split('\n', 2)[0], ex);
 
     private static int ToMilliseconds(TimeSpan timeout) => (int)timeout.TotalMilliseconds;
 }
