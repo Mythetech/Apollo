@@ -5,7 +5,7 @@ namespace Apollo.Components.Code;
 
 public interface ICompilerWorker
 {
-    ICompilerWorker OnLog(Func<CompilerLog, Task> callback);
+    ICompilerWorker OnLogs(Func<IReadOnlyList<CompilerLog>, Task> callback);
     ICompilerWorker OnError(Func<string, Task> callback);
     Task InitializeAsync(CancellationToken cancellationToken = default);
     Task<CompilationReferenceResult> BuildAsync(Solution solution, CancellationToken cancellationToken = default);

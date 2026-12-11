@@ -32,23 +32,30 @@ public abstract class BaseConsoleService
     public virtual IReadOnlyCollection<string> Selected { get; set; } = ["Debug", "Trace", "Information", "Warning", "Error", "Success"];
 
     public async Task AddLogAsync(string message, ConsoleSeverity severity)
+        => await AddLogsAsync([(message, severity)]);
+
+    public async Task AddLogsAsync(IReadOnlyList<(string Message, ConsoleSeverity Severity)> entries)
     {
-        if (LogEnabledOnly && !Selected.Any(x => !string.IsNullOrWhiteSpace(x) && x.ToConsoleSeverity().Equals(severity)))
-            return;
-            
-        var logEntry = new ConsoleOutputViewModel
+        ConsoleOutputViewModel? last = null;
+        foreach (var (message, severity) in entries)
         {
-            Timestamp = DateTimeOffset.Now,
-            Severity = severity,
-            Message = message
-        };
-        
-        _logs.Add(logEntry);
-        
-        if(OnConsoleOutputReceived != null)
-            OnConsoleOutputReceived?.Invoke(logEntry);
-        
-        await TryScrollToLogAsync(logEntry);
+            if (LogEnabledOnly && !Selected.Any(x => !string.IsNullOrWhiteSpace(x) && x.ToConsoleSeverity().Equals(severity)))
+                continue;
+
+            last = new ConsoleOutputViewModel
+            {
+                Timestamp = DateTimeOffset.Now,
+                Severity = severity,
+                Message = message
+            };
+            _logs.Add(last);
+        }
+
+        if (last == null)
+            return;
+
+        OnConsoleOutputReceived?.Invoke(last);
+        await TryScrollToLogAsync(last);
     }
     
     public async void AddLog(string message, ConsoleSeverity severity)

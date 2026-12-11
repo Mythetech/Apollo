@@ -15,7 +15,7 @@ public sealed class CompilerWorkerProxy : ICompilerWorker
 
     private readonly string _baseUri;
     private WebWorkerClient _worker = null!;
-    private Func<CompilerLog, Task>? _onLog;
+    private Func<IReadOnlyList<CompilerLog>, Task>? _onLogs;
     private Func<string, Task>? _onError;
     private bool _terminated;
 
@@ -27,13 +27,13 @@ public sealed class CompilerWorkerProxy : ICompilerWorker
     internal static async Task<CompilerWorkerProxy> CreateAsync(IJSRuntime js, string baseUri)
     {
         var proxy = new CompilerWorkerProxy(baseUri);
-        proxy._worker = await WebWorkerClient.CreateAsync(js, WorkerAssembly, proxy.HandleEventAsync, WorkerTimeouts.RuntimeStart);
+        proxy._worker = await WebWorkerClient.CreateAsync(js, WorkerAssembly, proxy.HandleEventsAsync, WorkerTimeouts.RuntimeStart);
         return proxy;
     }
 
-    public ICompilerWorker OnLog(Func<CompilerLog, Task> callback)
+    public ICompilerWorker OnLogs(Func<IReadOnlyList<CompilerLog>, Task> callback)
     {
-        _onLog = callback;
+        _onLogs = callback;
         return this;
     }
 
@@ -100,9 +100,15 @@ public sealed class CompilerWorkerProxy : ICompilerWorker
     private static T Deserialize<T>(string json)
         => JsonSerializer.Deserialize<T>(json) ?? throw new JsonException($"The compiler worker returned no {typeof(T).Name}");
 
-    private async Task HandleEventAsync(string json)
+    private async Task HandleEventsAsync(IReadOnlyList<string> events)
     {
-        if (WorkerEvent.FromJson(json) is WorkerLog log && _onLog != null)
-            await _onLog(new CompilerLog(log.Message, log.Severity));
+        var logs = events
+            .Select(WorkerEvent.FromJson)
+            .OfType<WorkerLog>()
+            .Select(log => new CompilerLog(log.Message, log.Severity))
+            .ToList();
+
+        if (logs.Count > 0 && _onLogs != null)
+            await _onLogs(logs);
     }
 }

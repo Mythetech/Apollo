@@ -1,15 +1,11 @@
-using System.Runtime.Versioning;
 using System.Text;
-using Apollo.Contracts.Workers;
-using Apollo.Infrastructure.Workers;
 
 namespace Apollo.Compilation.Worker;
 
-[SupportedOSPlatform("browser")]
-class WorkerConsoleWriter : TextWriter
+public sealed class WorkerConsoleWriter(RunOutput output) : TextWriter
 {
     private readonly StringBuilder _buffer = new();
-    
+
     public override Encoding Encoding => Encoding.UTF8;
 
     public override void Write(char value)
@@ -27,7 +23,7 @@ class WorkerConsoleWriter : TextWriter
     public override void Write(string? value)
     {
         if (value == null) return;
-        
+
         foreach (var c in value)
         {
             Write(c);
@@ -48,10 +44,10 @@ class WorkerConsoleWriter : TextWriter
     public override void Flush()
     {
         if (_buffer.Length == 0) return;
-        
+
         var message = _buffer.ToString();
         _buffer.Clear();
-        
-        WorkerEvents.Log(message, LogSeverity.Information);
+
+        output.WriteLine(message);
     }
 }

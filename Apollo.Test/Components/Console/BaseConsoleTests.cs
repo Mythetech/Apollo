@@ -36,6 +36,34 @@ public class BaseConsoleTests : BunitContext
         _testConsole.Logs[0].Message.ShouldBe("Test");
     }
     
+    [Fact(DisplayName = "A batch of logs is added with one notification and one scroll")]
+    public async Task AddLogsAsync_NotifiesAndScrollsOnce()
+    {
+        var scroll = Substitute.For<IScrollManager>();
+        var console = new TestConsole(_jsApiService, scroll);
+        var notifications = 0;
+        console.OnConsoleOutputReceived += _ => notifications++;
+
+        await console.AddLogsAsync([("one", ConsoleSeverity.Info), ("two", ConsoleSeverity.Warning)]);
+
+        console.Logs.Select(log => (log.Message, log.Severity)).ShouldBe([("one", ConsoleSeverity.Info), ("two", ConsoleSeverity.Warning)]);
+        notifications.ShouldBe(1);
+        await scroll.Received(1).ScrollToListItemAsync(Arg.Any<string>());
+    }
+
+    [Fact(DisplayName = "A batch skips severities the console does not log")]
+    public async Task AddLogsAsync_SkipsDisabledSeverities()
+    {
+        var console = new DisabledTestConsole(_jsApiService) { Selected = ["Warning"], LogEnabledOnly = true };
+        var notifications = 0;
+        console.OnConsoleOutputReceived += _ => notifications++;
+
+        await console.AddLogsAsync([("one", ConsoleSeverity.Info), ("two", ConsoleSeverity.Info)]);
+
+        console.Logs.ShouldBeEmpty();
+        notifications.ShouldBe(0);
+    }
+
     [Theory(DisplayName = "Does not log for type when disabled by console service")]
     [InlineData(ConsoleSeverity.Debug)]
     [InlineData(ConsoleSeverity.Trace)]

@@ -82,7 +82,7 @@ public class CodeAnalysisWorkerProxyTests : BunitContext
             return Task.CompletedTask;
         });
 
-        await EventSink().OnWorkerEvent(new WorkerLog("ready", LogSeverity.Debug, timestamp).ToJson());
+        await EventSink().OnWorkerEvents([new WorkerLog("ready", LogSeverity.Debug, timestamp).ToJson()]);
 
         received.ShouldBe(new LogMessage("ready", LogSeverity.Debug, timestamp));
     }

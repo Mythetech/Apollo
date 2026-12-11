@@ -34,7 +34,7 @@ public class TestingStateTests : ApolloBaseTestContext
     {
         _console = new TestConsoleOutputService();
         _compilerState = new CompilerState(Substitute.For<ICompilerWorkerFactory>(),
-            new ConsoleOutputService(JSInterop.JSRuntime, Substitute.For<IJsApiService>(), Substitute.For<IScrollManager>()),
+            new ConsoleOutputService(JSInterop.JSRuntime, Substitute.For<IJsApiService>()),
             _messageBus,
             Substitute.For<ILogger<CompilerState>>(),
             Substitute.For<UserAssemblyStore>(),

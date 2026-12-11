@@ -3,6 +3,7 @@
 @using Apollo.Components.Console
 @using Apollo.Components.DynamicTabs
 @using Apollo.Components.Theme
+@using Microsoft.AspNetCore.Components.Web.Virtualization
 @implements IDisposable
 <div class="d-flex pa-1 mud-width-full mud-height-full flex-grow-1 overflow-y-hidden" style="flex-direction:column;">
     <MudStack Row="true" Class="flex-grow-1">
@@ -24,21 +25,22 @@
         @{
             var items = ConsoleOutputService.Filter(ConsoleOutputService.Logs);
         }
-        <MudVirtualize T="ConsoleOutputViewModel" Items="@items" Context="log">
+        <Virtualize TItem="ConsoleOutputViewModel" Items="@items" Context="log" AnchorMode="@AnchorMode">
 
             <MudText id="@log.GetHtmlId()" Color="@ConsoleOutputService.GetSeverityColor(log.Severity)" Class="@ConsoleOutputService.LogTextClass(log.Severity)">
                 [@log.Timestamp.ToString("HH:mm:ss")] @log.Message
             </MudText>
-        </MudVirtualize>
+        </Virtualize>
     </MudList>
 </div>
 @code {
     private List<ConsoleOutputViewModel> logs = new();
 
     private MudList<ConsoleOutputViewModel> _list;
-    
-    [Inject] protected IScrollManager ScrollManager { get; set; } = default!;
-    
+
+    // Blazor's Virtualize, since MudVirtualize does not pass AnchorMode through.
+    private VirtualizeAnchorMode AnchorMode => ConsoleOutputService.AutoScroll ? VirtualizeAnchorMode.End : VirtualizeAnchorMode.None;
+
     protected void ConsoleStateChanged(ConsoleOutputViewModel log) => StateHasChanged();
 
     protected override void OnInitialized()
@@ -47,14 +49,6 @@
         ConsoleOutputService.OnConsoleCleared += StateHasChanged;
 
         logs = ConsoleOutputService.Logs.ToList();
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if(firstRender)
-            ConsoleOutputService.ScrollManager = ScrollManager;
-
-        await base.OnAfterRenderAsync(firstRender);
     }
 
     private async Task ClearLogs()

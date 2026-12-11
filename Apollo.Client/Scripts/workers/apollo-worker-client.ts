@@ -14,6 +14,9 @@ interface PendingRequest {
     reject(reason: Error): void;
 }
 
+// Worker events reach .NET at most this often, so a busy worker cannot make the page re-render per event.
+const eventFlushMs = 50;
+
 const workerScript = new URL("./apollo-worker.js", import.meta.url);
 const dotnetScript = new URL("../_framework/dotnet.js", import.meta.url);
 
@@ -35,6 +38,8 @@ class ApolloWorkerClient {
     #worker: Worker | null;
     readonly #events: DotNetObject;
     readonly #pending = new Map<number, PendingRequest>();
+    #queuedEvents: string[] = [];
+    #flushTimer: ReturnType<typeof setTimeout> | undefined;
     #nextId = 0;
     #onReady: ((error?: string) => void) | null = null;
 
@@ -75,19 +80,27 @@ class ApolloWorkerClient {
     }
 
     terminate(): void {
+        clearTimeout(this.#flushTimer);
+        this.#queuedEvents = [];
         this.#rejectAll("Worker terminated");
         this.#worker?.terminate();
         this.#worker = null;
     }
 
     #onMessage(reply: WorkerReply): void {
+        if (!this.#worker) {
+            return;
+        }
+        if (reply.type === "event") {
+            this.#queueEvent(reply.payload);
+            return;
+        }
+        // Events the worker posted before this reply reach .NET first.
+        this.#flushEvents();
         switch (reply.type) {
             case "ready":
                 this.#onReady?.(reply.error);
                 this.#onReady = null;
-                break;
-            case "event":
-                this.#events.invokeMethodAsync("OnWorkerEvent", reply.payload).catch((err) => console.error(err));
                 break;
             case "result": {
                 const request = this.#pending.get(reply.requestId);
@@ -103,6 +116,22 @@ class ApolloWorkerClient {
                 break;
             }
         }
+    }
+
+    #queueEvent(payload: string): void {
+        this.#queuedEvents.push(payload);
+        this.#flushTimer ??= setTimeout(() => this.#flushEvents(), eventFlushMs);
+    }
+
+    #flushEvents(): void {
+        clearTimeout(this.#flushTimer);
+        this.#flushTimer = undefined;
+        if (this.#queuedEvents.length === 0) {
+            return;
+        }
+        const events = this.#queuedEvents;
+        this.#queuedEvents = [];
+        this.#events.invokeMethodAsync("OnWorkerEvents", events).catch((err) => console.error(err));
     }
 
     #onWorkerError(message: string): void {
