@@ -3,8 +3,8 @@ using MudBlazor;
 
 namespace Apollo.Components.Hosting
 {
-    public class WebHostConsoleService(IJsApiService jsApiService, IScrollManager? scrollManager = null)
-        : BaseConsoleService(jsApiService, scrollManager)
+    public class WebHostConsoleService(IJsApiService jsApiService)
+        : BaseConsoleService(jsApiService)
     {
         public override IReadOnlyList<ConsoleSeverity> SupportedSeverities { get; } =
         [

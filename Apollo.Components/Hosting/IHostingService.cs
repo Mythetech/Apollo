@@ -226,8 +226,11 @@ public class HostingService : IHostingService
         }
     }
 
-    private async Task HandleLogsAsync(IReadOnlyList<LogMessage> logs)
-        => await _console.AddLogsAsync(logs.Select(log => (log.Message, (ConsoleSeverity)log.Severity)).ToList());
+    private Task HandleLogsAsync(IReadOnlyList<LogMessage> logs)
+    {
+        _console.AddLogs(logs.Select(log => (log.Message, (ConsoleSeverity)log.Severity)).ToList());
+        return Task.CompletedTask;
+    }
 
     protected async Task HandleRoutesDiscovered(IReadOnlyList<RouteInfo> routes)
     {

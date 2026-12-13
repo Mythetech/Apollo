@@ -5,14 +5,14 @@ namespace Apollo.Test.Components.Console;
 
 public class TestConsole : BaseConsoleService
 {
-    public TestConsole(IJsApiService jsApiService, IScrollManager? scrollManager = null) : base(jsApiService, scrollManager)
+    public TestConsole(IJsApiService jsApiService) : base(jsApiService)
     {
     }
 }
 
 public class DisabledTestConsole : BaseConsoleService
 {
-    public DisabledTestConsole(IJsApiService jsApiService, IScrollManager? scrollManager = null) : base(jsApiService, scrollManager)
+    public DisabledTestConsole(IJsApiService jsApiService) : base(jsApiService)
     {
     }
 

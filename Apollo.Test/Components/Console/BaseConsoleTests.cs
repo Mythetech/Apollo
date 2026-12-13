@@ -36,29 +36,26 @@ public class BaseConsoleTests : BunitContext
         _testConsole.Logs[0].Message.ShouldBe("Test");
     }
     
-    [Fact(DisplayName = "A batch of logs is added with one notification and one scroll")]
-    public async Task AddLogsAsync_NotifiesAndScrollsOnce()
+    [Fact(DisplayName = "A batch of logs is added with one notification")]
+    public void AddLogs_NotifiesOnce()
     {
-        var scroll = Substitute.For<IScrollManager>();
-        var console = new TestConsole(_jsApiService, scroll);
         var notifications = 0;
-        console.OnConsoleOutputReceived += _ => notifications++;
+        _testConsole.OnConsoleOutputReceived += _ => notifications++;
 
-        await console.AddLogsAsync([("one", ConsoleSeverity.Info), ("two", ConsoleSeverity.Warning)]);
+        _testConsole.AddLogs([("one", ConsoleSeverity.Info), ("two", ConsoleSeverity.Warning)]);
 
-        console.Logs.Select(log => (log.Message, log.Severity)).ShouldBe([("one", ConsoleSeverity.Info), ("two", ConsoleSeverity.Warning)]);
+        _testConsole.Logs.Select(log => (log.Message, log.Severity)).ShouldBe([("one", ConsoleSeverity.Info), ("two", ConsoleSeverity.Warning)]);
         notifications.ShouldBe(1);
-        await scroll.Received(1).ScrollToListItemAsync(Arg.Any<string>());
     }
 
     [Fact(DisplayName = "A batch skips severities the console does not log")]
-    public async Task AddLogsAsync_SkipsDisabledSeverities()
+    public void AddLogs_SkipsDisabledSeverities()
     {
         var console = new DisabledTestConsole(_jsApiService) { Selected = ["Warning"], LogEnabledOnly = true };
         var notifications = 0;
         console.OnConsoleOutputReceived += _ => notifications++;
 
-        await console.AddLogsAsync([("one", ConsoleSeverity.Info), ("two", ConsoleSeverity.Info)]);
+        console.AddLogs([("one", ConsoleSeverity.Info), ("two", ConsoleSeverity.Info)]);
 
         console.Logs.ShouldBeEmpty();
         notifications.ShouldBe(0);
@@ -86,36 +83,6 @@ public class BaseConsoleTests : BunitContext
         testConsole.Logs.Count.ShouldBe(0);
     }
     
-    [Fact(DisplayName = "Auto scrolls when adding logs only if enabled")]
-    public async Task Respects_AutoScroll_Enabled()
-    {
-        // Arrange
-        var sm = Substitute.For<IScrollManager>();
-        _testConsole.ScrollManager = sm;
-        _testConsole.AutoScroll = true;
-        
-        // Act
-        await _testConsole.AddLogAsync("Test", ConsoleSeverity.Debug);
-        
-        // Assert
-        sm.Received().ScrollToListItemAsync(Arg.Any<string>());
-    }
-    
-    [Fact(DisplayName = "Does not auto scrolls when adding logs if disabled")]
-    public async Task Respects_AutoScroll_Disabled()
-    {
-        // Arrange
-        var sm = Substitute.For<IScrollManager>();
-        _testConsole.ScrollManager = sm;
-        _testConsole.AutoScroll = false;
-        
-        // Act
-        await _testConsole.AddLogAsync("Test", ConsoleSeverity.Debug);
-        
-        // Assert
-        sm.DidNotReceive().ScrollToListItemAsync(Arg.Any<string>());
-    }
-
     [Theory(DisplayName = "Filter should only return logs matching selected severities")]
     [InlineData(new[] { "Debug" }, new[] { ConsoleSeverity.Debug }, 1)]
     [InlineData(new[] { "Error", "Warning" }, new[] { ConsoleSeverity.Debug, ConsoleSeverity.Error, ConsoleSeverity.Warning }, 2)]

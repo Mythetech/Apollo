@@ -3,8 +3,8 @@ using MudBlazor;
 
 namespace Apollo.Components.Analysis
 {
-    public class CodeAnalysisConsoleService(IJsApiService jsApiService, IScrollManager? scrollManager = null)
-        : BaseConsoleService(jsApiService, scrollManager)
+    public class CodeAnalysisConsoleService(IJsApiService jsApiService)
+        : BaseConsoleService(jsApiService)
     {
         public override IReadOnlyList<ConsoleSeverity> SupportedSeverities { get; } =
         [
