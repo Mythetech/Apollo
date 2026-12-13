@@ -17,6 +17,9 @@ public abstract class BaseConsoleService
     
     public bool AutoScroll { get; set; } = true;
 
+    // The most lines the console keeps, dropping the oldest; null keeps every line.
+    protected virtual int? MaxLogs => null;
+
     public bool LogEnabledOnly { get; set; } = false;
     public IReadOnlyList<ConsoleOutputViewModel> Logs => _logs.AsReadOnly();
     public event Action<ConsoleOutputViewModel>? OnConsoleOutputReceived;
@@ -43,8 +46,13 @@ public abstract class BaseConsoleService
             _logs.Add(last);
         }
 
-        if (last != null)
-            OnConsoleOutputReceived?.Invoke(last);
+        if (last == null)
+            return;
+
+        if (MaxLogs is { } max && _logs.Count > max)
+            _logs.RemoveRange(0, _logs.Count - max);
+
+        OnConsoleOutputReceived?.Invoke(last);
     }
     
     public void AddLog(string message, ConsoleSeverity severity) => AddLogs([(message, severity)]);

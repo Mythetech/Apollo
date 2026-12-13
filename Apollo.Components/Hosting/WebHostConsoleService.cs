@@ -16,5 +16,7 @@ namespace Apollo.Components.Hosting
         ];
         
         public override IReadOnlyCollection<string> Selected { get; set; } = ["Info", "Warning", "Error"];
+
+        protected override int? MaxLogs => 10_000;
     }
 }
