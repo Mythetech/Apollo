@@ -7,6 +7,7 @@ using Apollo.Components.NuGet;
 using Apollo.Components.Solutions;
 using Apollo.Contracts.Hosting;
 using Apollo.Contracts.Solutions;
+using Apollo.Contracts.Workers;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
@@ -203,11 +204,7 @@ public class HostingService : IHostingService
                 _console.AddError(s);
                 return Task.CompletedTask;
             });
-            worker.OnLog(s =>
-            {
-                _console.AddLog(s.Message, (ConsoleSeverity)s.Severity);
-                return Task.CompletedTask;
-            });
+            worker.OnLogs(HandleLogsAsync);
             worker.OnRoutesDiscovered(HandleRoutesDiscovered);
 
             _console.AddDebug("Host service started worker");
@@ -227,6 +224,12 @@ public class HostingService : IHostingService
             await NotifyStateChangedAsync();
             return null;
         }
+    }
+
+    private Task HandleLogsAsync(IReadOnlyList<LogMessage> logs)
+    {
+        _console.AddLogs(logs.Select(log => (log.Message, (ConsoleSeverity)log.Severity)).ToList());
+        return Task.CompletedTask;
     }
 
     protected async Task HandleRoutesDiscovered(IReadOnlyList<RouteInfo> routes)

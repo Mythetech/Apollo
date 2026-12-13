@@ -427,7 +427,7 @@ public class CodeAnalysisState
             _solutionSyncPending = true;
 
             worker.OnError(HandleError);
-            worker.OnLog(HandleLog);
+            worker.OnLogs(HandleLogsAsync);
 
             await worker.InitializeAsync();
         }
@@ -461,9 +461,9 @@ public class CodeAnalysisState
         return Task.CompletedTask;
     }
 
-    private Task HandleLog(LogMessage log)
+    private Task HandleLogsAsync(IReadOnlyList<LogMessage> logs)
     {
-        _console.AddLog(log.Message, (ConsoleSeverity)log.Severity);
+        _console.AddLogs(logs.Select(log => (log.Message, (ConsoleSeverity)log.Severity)).ToList());
         return Task.CompletedTask;
     }
     

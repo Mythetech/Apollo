@@ -1,9 +1,10 @@
 using Apollo.Compilation.Worker;
 using Apollo.Contracts.Workers;
+using Apollo.Infrastructure.Workers;
 using Shouldly;
 using Xunit;
 
-namespace Apollo.Test.Compilation;
+namespace Apollo.Test.Infrastructure;
 
 public class RunOutputTests
 {
@@ -21,6 +22,23 @@ public class RunOutputTests
         _posted.ShouldBe([
             ("line 0", LogSeverity.Information),
             ("line 1", LogSeverity.Information),
+            ("Output truncated after 2 lines", LogSeverity.Warning),
+        ]);
+    }
+
+    [Fact(DisplayName = "A logged line keeps its severity and counts toward the limit")]
+    public void LoggedLines_KeepSeverity_AndCountTowardLimit()
+    {
+        var output = new RunOutput(2, (message, severity) => _posted.Add((message, severity)));
+
+        output.StartRun();
+        output.Log("debug", LogSeverity.Debug);
+        output.Log("error", LogSeverity.Error);
+        output.Log("dropped", LogSeverity.Information);
+
+        _posted.ShouldBe([
+            ("debug", LogSeverity.Debug),
+            ("error", LogSeverity.Error),
             ("Output truncated after 2 lines", LogSeverity.Warning),
         ]);
     }

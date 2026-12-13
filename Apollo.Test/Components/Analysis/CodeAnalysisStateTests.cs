@@ -160,6 +160,24 @@ public class CodeAnalysisStateTests
         await _worker.Received(1).TerminateAsync();
     }
 
+    [Fact(DisplayName = "A batch of worker logs reaches the analysis console with one notification")]
+    public async Task WorkerLogs_ReachConsoleWithOneNotification()
+    {
+        Func<IReadOnlyList<LogMessage>, Task>? onLogs = null;
+        _worker.OnLogs(Arg.Do<Func<IReadOnlyList<LogMessage>, Task>>(callback => onLogs = callback));
+        await _state.StartAsync();
+        var notifications = 0;
+        _console.OnConsoleOutputReceived += _ => notifications++;
+
+        await onLogs.ShouldNotBeNull()([
+            new LogMessage("one", LogSeverity.Information, DateTimeOffset.UtcNow),
+            new LogMessage("two", LogSeverity.Warning, DateTimeOffset.UtcNow)]);
+
+        _console.Logs.TakeLast(2).Select(log => (log.Message, log.Severity))
+            .ShouldBe([("one", ConsoleSeverity.Info), ("two", ConsoleSeverity.Warning)]);
+        notifications.ShouldBe(1);
+    }
+
     [Fact(DisplayName = "A worker that fails to be created leaves analysis not ready, and the next start retries")]
     public async Task FailedCreation_LeavesAnalysisRetryable()
     {

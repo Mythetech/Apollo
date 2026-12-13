@@ -2,6 +2,7 @@
 @inherits Apollo.Components.DynamicTabs.DynamicTabView
 @using Apollo.Components.Console
 @using Apollo.Components.DynamicTabs
+@using Microsoft.AspNetCore.Components.Web.Virtualization
 @implements IDisposable
 <div class="d-flex pa-1 mud-width-full mud-height-full flex-grow-1 overflow-y-hidden" style="flex-direction:column;">
     <MudStack Row="true" Class="flex-grow-1">
@@ -12,13 +13,12 @@
         </MudTooltip>
     </MudStack>
 
-<MudList Dense="true" T="Apollo.Components.Console.ConsoleOutputViewModel" Class="mud-height-full overflow-y-auto pa-4">
-        @foreach (var log in logs)
-        {
+    <MudList Dense="true" T="Apollo.Components.Console.ConsoleOutputViewModel" Class="mud-height-full overflow-y-auto pa-4">
+        <Virtualize TItem="ConsoleOutputViewModel" Items="@logs" Context="log" AnchorMode="VirtualizeAnchorMode.End">
             <MudText Color="@GetSeverityColor(log.Severity)" Class="@(log.Severity is ConsoleSeverity.Debug ? "mud-text-secondary" : "")">
                 [@log.Timestamp.ToString("HH:mm:ss")] @log.Message
             </MudText>
-        }
+        </Virtualize>
     </MudList>
 </div>
 @code {

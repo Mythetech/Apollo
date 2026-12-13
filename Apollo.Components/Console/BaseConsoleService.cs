@@ -6,21 +6,19 @@ namespace Apollo.Components.Console;
 
 public abstract class BaseConsoleService
 {
-    private List<ConsoleOutputViewModel> _internalErrorLog = [];
-    
-    public IScrollManager? ScrollManager { get; set; } = default!;
-    
     public IJsApiService JsApiService { get; set; } = default!;
 
-    protected BaseConsoleService(IJsApiService jsApiService, IScrollManager? scrollManager = null)
+    protected BaseConsoleService(IJsApiService jsApiService)
     {
         JsApiService = jsApiService;
-        ScrollManager = scrollManager;
     }
 
     private readonly List<ConsoleOutputViewModel> _logs = [];
     
     public bool AutoScroll { get; set; } = true;
+
+    // The most lines the console keeps, dropping the oldest; null keeps every line.
+    protected virtual int? MaxLogs => null;
 
     public bool LogEnabledOnly { get; set; } = false;
     public IReadOnlyList<ConsoleOutputViewModel> Logs => _logs.AsReadOnly();
@@ -31,10 +29,7 @@ public abstract class BaseConsoleService
 
     public virtual IReadOnlyCollection<string> Selected { get; set; } = ["Debug", "Trace", "Information", "Warning", "Error", "Success"];
 
-    public async Task AddLogAsync(string message, ConsoleSeverity severity)
-        => await AddLogsAsync([(message, severity)]);
-
-    public async Task AddLogsAsync(IReadOnlyList<(string Message, ConsoleSeverity Severity)> entries)
+    public void AddLogs(IReadOnlyList<(string Message, ConsoleSeverity Severity)> entries)
     {
         ConsoleOutputViewModel? last = null;
         foreach (var (message, severity) in entries)
@@ -54,14 +49,13 @@ public abstract class BaseConsoleService
         if (last == null)
             return;
 
+        if (MaxLogs is { } max && _logs.Count > max)
+            _logs.RemoveRange(0, _logs.Count - max);
+
         OnConsoleOutputReceived?.Invoke(last);
-        await TryScrollToLogAsync(last);
     }
     
-    public async void AddLog(string message, ConsoleSeverity severity)
-    {
-        await AddLogAsync(message, severity);
-    }
+    public void AddLog(string message, ConsoleSeverity severity) => AddLogs([(message, severity)]);
     
     public void AddDebug(string message) => AddLog(message, ConsoleSeverity.Debug);
         
@@ -75,24 +69,6 @@ public abstract class BaseConsoleService
 
     public void AddSuccess(string message) => AddLog(message, ConsoleSeverity.Success);
 
-    private async Task TryScrollToLogAsync(ConsoleOutputViewModel log)
-    {
-        try
-        {
-            if (AutoScroll && ScrollManager != null)
-                await ScrollManager.ScrollToListItemAsync(log.GetHtmlId());
-        }
-        catch(Exception ex)
-        {
-            _internalErrorLog.Add(new ConsoleOutputViewModel()
-            {
-                Timestamp = DateTimeOffset.Now,
-                Severity = ConsoleSeverity.Error,
-                Message = ex.Message
-            });
-        }
-    }
-    
     public List<ConsoleOutputViewModel> Filter(IEnumerable<ConsoleOutputViewModel> logs)
     {
         var selectedSeverities = Selected

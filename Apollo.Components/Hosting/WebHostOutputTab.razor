@@ -5,6 +5,7 @@
 @using Apollo.Components.Theme
 @using global::Apollo.Components.Console
 @using Environment = System.Environment
+@using Microsoft.AspNetCore.Components.Web.Virtualization
 @inherits Apollo.Components.DynamicTabs.DynamicTabView
 @implements IDisposable
 <div class="d-flex pa-1 mud-width-full mud-height-full flex-grow-1 overflow-y-hidden" style="flex-direction:column;">
@@ -27,27 +28,24 @@
     </MudStack>
 
     <MudList Dense="true" T="ConsoleOutputViewModel" Class="mud-height-full overflow-y-auto pa-4">
-        @foreach (var log in ConsoleOutputService.Filter(ConsoleOutputService.Logs))
-        {
-            <MudText id="@log.HtmlId" Color="@ConsoleOutputService.GetSeverityColor(log.Severity)" Class="@(log.Severity is ConsoleSeverity.Debug ? "mud-text-secondary" : "")" Style="@(log.Severity is ConsoleSeverity.Trace ? "color:var(--mud-palette-info-lighten)" : "")">
+        <Virtualize TItem="ConsoleOutputViewModel" Items="@ConsoleOutputService.Filter(ConsoleOutputService.Logs)" Context="log" AnchorMode="@AnchorMode">
+            <MudText Color="@ConsoleOutputService.GetSeverityColor(log.Severity)" Class="@ConsoleOutputService.LogTextClass(log.Severity)">
                 [@log.Timestamp.ToString("HH:mm:ss")] @log.Message
             </MudText>
-        }
+        </Virtualize>
     </MudList>
 </div>
 @code {
     [Inject] protected IHostingService State { get; set; } = default!;
-    [Inject] protected IScrollManager ScrollManager { get; set; } = default!;
-    
+
+    private VirtualizeAnchorMode AnchorMode => ConsoleOutputService.AutoScroll ? VirtualizeAnchorMode.End : VirtualizeAnchorMode.None;
+
     protected void ConsoleStateChanged(ConsoleOutputViewModel log) => StateHasChanged();
 
     protected override void OnInitialized()
     {
         ConsoleOutputService.OnConsoleOutputReceived += ConsoleStateChanged;
         ConsoleOutputService.OnConsoleCleared += StateHasChanged;
-        //State.OnCodeAnalysisStateChanged += StateHasChangedAsync;
-        ConsoleOutputService.ScrollManager = ScrollManager;
-
     }
     
     protected async Task StateHasChangedAsync() => await Task.FromResult(StateHasChanged);
