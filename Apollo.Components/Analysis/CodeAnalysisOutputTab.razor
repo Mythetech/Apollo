@@ -42,10 +42,7 @@
     {
         ConsoleOutputService.OnConsoleOutputReceived += HandleConsoleOutputReceived;
         ConsoleOutputService.OnConsoleCleared += HandleConsoleCleared;
-        State.OnCodeAnalysisStateChanged += StateHasChangedAsync;
     }
-
-    protected async Task StateHasChangedAsync() => await Task.FromResult(StateHasChanged);
 
     protected override async Task OnInitializedAsync()
     {
@@ -71,7 +68,6 @@
     {
         ConsoleOutputService.OnConsoleOutputReceived -= HandleConsoleOutputReceived;
         ConsoleOutputService.OnConsoleCleared -= HandleConsoleCleared;
-        State.OnCodeAnalysisStateChanged -= StateHasChangedAsync;
     }
 
     public override string Name { get; set; } = "Code Analysis Output";
