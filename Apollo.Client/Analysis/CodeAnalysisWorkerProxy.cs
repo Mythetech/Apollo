@@ -12,7 +12,7 @@ public sealed class CodeAnalysisWorkerProxy : ICodeAnalysisWorker
 
     private readonly string _baseUri;
     private WebWorkerClient _worker = null!;
-    private Func<LogMessage, Task>? _onLog;
+    private Func<IReadOnlyList<LogMessage>, Task>? _onLogs;
     private Func<string, Task>? _onError;
     private bool _terminated;
 
@@ -28,7 +28,7 @@ public sealed class CodeAnalysisWorkerProxy : ICodeAnalysisWorker
         return proxy;
     }
 
-    public void OnLog(Func<LogMessage, Task> callback) => _onLog = callback;
+    public void OnLogs(Func<IReadOnlyList<LogMessage>, Task> callback) => _onLogs = callback;
 
     public void OnError(Func<string, Task> callback) => _onError = callback;
 
@@ -102,13 +102,13 @@ public sealed class CodeAnalysisWorkerProxy : ICodeAnalysisWorker
 
     private async Task HandleEventsAsync(IReadOnlyList<string> events)
     {
-        foreach (var json in events)
-            await HandleEventAsync(json);
-    }
+        var logs = events
+            .Select(WorkerEvent.FromJson)
+            .OfType<WorkerLog>()
+            .Select(log => new LogMessage(log.Message, log.Severity, log.Timestamp))
+            .ToList();
 
-    private async Task HandleEventAsync(string json)
-    {
-        if (WorkerEvent.FromJson(json) is WorkerLog log && _onLog != null)
-            await _onLog(new LogMessage(log.Message, log.Severity, log.Timestamp));
+        if (logs.Count > 0 && _onLogs != null)
+            await _onLogs(logs);
     }
 }

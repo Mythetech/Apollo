@@ -70,6 +70,29 @@ public class HostingWorkerProxyTests : BunitContext
         received.ShouldNotBeNull().ShouldHaveSingleItem().ShouldBe(route);
     }
 
+    [Fact(DisplayName = "Logs in one batch reach the log callback together, in order with routes")]
+    public async Task LogEvents_ReachOnLogsTogether_InOrderWithRoutes()
+    {
+        var timestamp = new DateTimeOffset(2026, 12, 12, 10, 30, 0, TimeSpan.Zero);
+        string Log(string message) => new WorkerLog(message, LogSeverity.Information, timestamp).ToJson();
+        var proxy = await CreateProxyAsync();
+        var calls = new List<string>();
+        proxy.OnLogs(logs =>
+        {
+            calls.Add(string.Join(",", logs.Select(log => log.Message)));
+            return Task.CompletedTask;
+        });
+        proxy.OnRoutesDiscovered(_ =>
+        {
+            calls.Add("routes");
+            return Task.CompletedTask;
+        });
+
+        await EventSink().OnWorkerEvents([Log("one"), Log("two"), new RoutesDiscovered([]).ToJson(), Log("three")]);
+
+        calls.ShouldBe(["one,two", "routes", "three"]);
+    }
+
     [Fact(DisplayName = "A stop canceled by the caller is not reported")]
     public async Task StopAsync_CanceledByCaller_IsNotReported()
     {

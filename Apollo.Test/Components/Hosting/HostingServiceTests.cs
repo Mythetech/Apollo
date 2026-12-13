@@ -5,6 +5,7 @@ using Apollo.Components.Library.SampleProjects;
 using Apollo.Components.NuGet;
 using Apollo.Components.Solutions;
 using Apollo.Contracts.Hosting;
+using Apollo.Contracts.Workers;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.JSInterop;
@@ -85,6 +86,24 @@ public class HostingServiceTests
         await _service.SendAsync(HttpMethodType.Get, "/ping");
 
         _console.Logs.ShouldContain(log => log.Severity == ConsoleSeverity.Error && log.Message == "The request to /ping failed");
+    }
+
+    [Fact(DisplayName = "A batch of worker logs reaches the Web Host console with one notification")]
+    public async Task WorkerLogs_ReachConsoleWithOneNotification()
+    {
+        Func<IReadOnlyList<LogMessage>, Task>? onLogs = null;
+        _worker.OnLogs(Arg.Do<Func<IReadOnlyList<LogMessage>, Task>>(callback => onLogs = callback));
+        await _service.RunAsync(_solution);
+        var notifications = 0;
+        _console.OnConsoleOutputReceived += _ => notifications++;
+
+        await onLogs.ShouldNotBeNull()([
+            new LogMessage("one", LogSeverity.Information, DateTimeOffset.UtcNow),
+            new LogMessage("two", LogSeverity.Warning, DateTimeOffset.UtcNow)]);
+
+        _console.Logs.TakeLast(2).Select(log => (log.Message, log.Severity))
+            .ShouldBe([("one", ConsoleSeverity.Info), ("two", ConsoleSeverity.Warning)]);
+        notifications.ShouldBe(1);
     }
 
     [Fact(DisplayName = "Stopping stops the app and keeps the worker")]

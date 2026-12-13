@@ -15,7 +15,7 @@ public sealed class HostingWorkerProxy : IHostingWorker
 
     private readonly string _baseUri;
     private WebWorkerClient _worker = null!;
-    private Func<LogMessage, Task>? _onLog;
+    private Func<IReadOnlyList<LogMessage>, Task>? _onLogs;
     private Func<string, Task>? _onError;
     private Func<IReadOnlyList<RouteInfo>, Task>? _onRoutesDiscovered;
     private bool _terminated;
@@ -32,7 +32,7 @@ public sealed class HostingWorkerProxy : IHostingWorker
         return proxy;
     }
 
-    public void OnLog(Func<LogMessage, Task> callback) => _onLog = callback;
+    public void OnLogs(Func<IReadOnlyList<LogMessage>, Task> callback) => _onLogs = callback;
 
     public void OnError(Func<string, Task> callback) => _onError = callback;
 
@@ -96,20 +96,31 @@ public sealed class HostingWorkerProxy : IHostingWorker
 
     private async Task HandleEventsAsync(IReadOnlyList<string> events)
     {
-        foreach (var json in events)
-            await HandleEventAsync(json);
+        var logs = new List<LogMessage>();
+        foreach (var workerEvent in events.Select(WorkerEvent.FromJson))
+        {
+            if (workerEvent is WorkerLog log)
+            {
+                logs.Add(new LogMessage(log.Message, log.Severity, log.Timestamp));
+                continue;
+            }
+
+            await FlushLogsAsync(logs);
+            if (workerEvent is RoutesDiscovered discovered && _onRoutesDiscovered != null)
+                await _onRoutesDiscovered(discovered.Routes);
+        }
+
+        await FlushLogsAsync(logs);
     }
 
-    private async Task HandleEventAsync(string json)
+    private async Task FlushLogsAsync(List<LogMessage> logs)
     {
-        switch (WorkerEvent.FromJson(json))
-        {
-            case WorkerLog log when _onLog != null:
-                await _onLog(new LogMessage(log.Message, log.Severity, log.Timestamp));
-                break;
-            case RoutesDiscovered discovered when _onRoutesDiscovered != null:
-                await _onRoutesDiscovered(discovered.Routes);
-                break;
-        }
+        if (logs.Count == 0)
+            return;
+
+        var batch = logs.ToList();
+        logs.Clear();
+        if (_onLogs != null)
+            await _onLogs(batch);
     }
 }

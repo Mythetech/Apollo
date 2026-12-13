@@ -70,21 +70,25 @@ public class CodeAnalysisWorkerProxyTests : BunitContext
         errors.ShouldHaveSingleItem().ShouldContain("boom");
     }
 
-    [Fact(DisplayName = "A log event from the worker reaches the log callback")]
-    public async Task LogEvent_ReachesOnLog()
+    [Fact(DisplayName = "Log events in one batch reach the log callback once")]
+    public async Task LogEvents_ReachOnLogsOnce()
     {
         var timestamp = new DateTimeOffset(2026, 12, 9, 10, 30, 0, TimeSpan.Zero);
         var proxy = await CreateProxyAsync();
-        LogMessage? received = null;
-        proxy.OnLog(log =>
+        var received = new List<IReadOnlyList<LogMessage>>();
+        proxy.OnLogs(logs =>
         {
-            received = log;
+            received.Add(logs);
             return Task.CompletedTask;
         });
 
-        await EventSink().OnWorkerEvents([new WorkerLog("ready", LogSeverity.Debug, timestamp).ToJson()]);
+        await EventSink().OnWorkerEvents([
+            new WorkerLog("ready", LogSeverity.Debug, timestamp).ToJson(),
+            new WorkerLog("loaded", LogSeverity.Information, timestamp).ToJson()]);
 
-        received.ShouldBe(new LogMessage("ready", LogSeverity.Debug, timestamp));
+        received.ShouldHaveSingleItem().ShouldBe([
+            new LogMessage("ready", LogSeverity.Debug, timestamp),
+            new LogMessage("loaded", LogSeverity.Information, timestamp)]);
     }
 
     private async Task<ICodeAnalysisWorker> CreateProxyAsync()
