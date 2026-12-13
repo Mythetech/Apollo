@@ -1,4 +1,5 @@
 using System.Text;
+using Apollo.Infrastructure.Workers;
 
 namespace Apollo.Compilation.Worker;
 
