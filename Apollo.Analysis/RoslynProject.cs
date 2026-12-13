@@ -1,7 +1,6 @@
 using System.Collections.Immutable;
 using Apollo.Contracts.Solutions;
 using Apollo.Infrastructure;
-using Apollo.Infrastructure.Workers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.FindSymbols;
@@ -11,13 +10,14 @@ using OmniSharp.Models.v1.Completion;
 using OmniSharp.Options;
 using OmniSharp.Roslyn.CSharp.Services;
 using Solution = Apollo.Contracts.Solutions.Solution;
+using Microsoft.Extensions.Logging;
 
 namespace Apollo.Analysis;
 
 public class RoslynProject
 {
     private readonly IMetadataReferenceResolver _resolver;
-    private readonly ILoggerProxy _logger;
+    private readonly ILogger _logger;
     private readonly List<MetadataReference> _metadataReferences = new();
     private readonly AdhocWorkspace _workspace;
     private readonly OmniSharpCompletionService _completionService;
@@ -77,7 +77,7 @@ public class RoslynProject
             specificDiagnosticOptions: [new KeyValuePair<string, ReportDiagnostic>("CS0436", ReportDiagnostic.Suppress)]);
     }
 
-    public RoslynProject(string uri, IMetadataReferenceResolver resolver, ILoggerProxy logger)
+    public RoslynProject(string uri, IMetadataReferenceResolver resolver, ILogger logger)
     {
         _logger = logger;
         _resolver = resolver;

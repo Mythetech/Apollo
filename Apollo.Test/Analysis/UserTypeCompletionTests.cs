@@ -4,8 +4,8 @@ using System.Text.Json;
 using Apollo.Analysis;
 using Apollo.Contracts.Analysis;
 using Apollo.Contracts.Solutions;
-using Apollo.Infrastructure.Workers;
-using Apollo.Test.Workers;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using OmniSharp.Models.v1.Completion;
@@ -40,7 +40,7 @@ public class UserTypeCompletionTests
     };
 
     private readonly TestMetadataReferenceResolver _resolver = new();
-    private readonly ILoggerProxy _logger = new TestLoggerProxy();
+    private readonly ILogger _logger = NullLogger.Instance;
 
     [Fact(DisplayName = "Solution sync exposes members of types defined in other files")]
     public async Task SolutionSync_ExposesMembersFromOtherFiles()

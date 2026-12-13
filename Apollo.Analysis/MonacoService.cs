@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using Apollo.Contracts.Analysis;
 using Apollo.Infrastructure;
-using Apollo.Infrastructure.Workers;
 using Microsoft.CodeAnalysis.Classification;
 using Microsoft.CodeAnalysis.Completion;
 using Microsoft.CodeAnalysis.Tags;
@@ -24,7 +23,7 @@ using Solution = Apollo.Contracts.Solutions.Solution;
 public class MonacoService
 {
     private readonly IMetadataReferenceResolver _resolver;
-    private readonly ILoggerProxy _workerLogger;
+    private readonly ILogger _workerLogger;
     private readonly RoslynProjectService _projectService;
 
     private RoslynProject? _legacyCompletionProject;
@@ -62,7 +61,7 @@ class Program
 }
 ";
 
-    public MonacoService(IMetadataReferenceResolver resolver, ILoggerProxy workerLogger)
+    public MonacoService(IMetadataReferenceResolver resolver, ILogger workerLogger)
     {
         _resolver = resolver;
         _workerLogger = workerLogger;
@@ -71,7 +70,7 @@ class Program
 
     public async Task Init(string uri)
     {
-        _workerLogger.Trace($"Roslyn initializing for {uri}");
+        _workerLogger.LogTrace($"Roslyn initializing for {uri}");
         
         await _projectService.InitializeAsync();
         
@@ -85,7 +84,7 @@ class Program
         _razorExtractor = new RazorCodeExtractor(_workerLogger);
         _razorSemanticTokenService = new RazorSemanticTokenService(_razorExtractor, _projectService, _workerLogger);
 
-        _workerLogger.Trace("RoslynProjectService initialized successfully");
+        _workerLogger.LogTrace("RoslynProjectService initialized successfully");
     }
 
     public void UpdateDocument(string path, string fullText)

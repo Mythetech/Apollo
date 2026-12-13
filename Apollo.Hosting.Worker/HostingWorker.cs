@@ -7,6 +7,7 @@ using Apollo.Infrastructure;
 using Apollo.Infrastructure.Workers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.CodeAnalysis;
+using Microsoft.Extensions.Logging;
 using Solution = Apollo.Contracts.Solutions.Solution;
 
 namespace Apollo.Hosting.Worker;
@@ -14,7 +15,8 @@ namespace Apollo.Hosting.Worker;
 [SupportedOSPlatform("browser")]
 public static partial class HostingWorker
 {
-    private static readonly RunOutput Logger = new(RunOutput.MaxLines, WorkerEvents.Log);
+    private static readonly RunOutput Output = new(RunOutput.MaxLines, WorkerEvents.Log);
+    private static readonly ILogger Logger = new WorkerLogger(Output.Log);
     private static readonly Dictionary<string, Assembly> LoadedNuGetAssemblies = new(StringComparer.OrdinalIgnoreCase);
     private static MetadataReferenceResourceProvider? _resolver;
 
@@ -36,7 +38,7 @@ public static partial class HostingWorker
     [JSExport]
     public static async Task RunAsync(string solutionJson)
     {
-        Logger.StartRun();
+        Output.StartRun();
         var solution = JsonSerializer.Deserialize<Solution>(solutionJson)
                        ?? throw new ArgumentException("The solution is empty", nameof(solutionJson));
 
@@ -90,7 +92,7 @@ public static partial class HostingWorker
     [JSExport]
     public static string HandleRequest(string routeRequestJson)
     {
-        Logger.StartRun();
+        Output.StartRun();
         Logger.LogDebug($"Route message payload: {routeRequestJson}");
         var request = JsonSerializer.Deserialize<RouteRequest>(routeRequestJson)
                       ?? throw new ArgumentException("The route request is empty", nameof(routeRequestJson));

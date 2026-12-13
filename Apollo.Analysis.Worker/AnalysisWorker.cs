@@ -5,12 +5,13 @@ using Apollo.Contracts.Analysis;
 using Apollo.Contracts.Solutions;
 using Apollo.Infrastructure;
 using Apollo.Infrastructure.Workers;
+using Microsoft.Extensions.Logging;
 
 namespace Apollo.Analysis.Worker;
 
 public static partial class AnalysisWorker
 {
-    private static readonly AnalysisLogger Logger = new();
+    private static readonly ILogger Logger = new WorkerLogger(WorkerEvents.Log);
     private static readonly DiagnosticsCache Diagnostics = new();
     private static MonacoService? _monacoService;
 

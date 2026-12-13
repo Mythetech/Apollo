@@ -2,8 +2,8 @@ using System.Text.Json;
 using Apollo.Analysis;
 using Apollo.Contracts.Analysis;
 using Apollo.Contracts.Solutions;
-using Apollo.Infrastructure.Workers;
-using Apollo.Test.Workers;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Newtonsoft.Json;
 using OmniSharp.Models.Diagnostics;
 using Shouldly;
@@ -15,7 +15,7 @@ namespace Apollo.Test.Analysis;
 public class DiagnosticsTests
 {
     private readonly TestMetadataReferenceResolver _resolver;
-    private readonly ILoggerProxy _logger;
+    private readonly ILogger _logger = NullLogger.Instance;
 
     private static JsonSerializerOptions _options = new()
     {
@@ -25,7 +25,6 @@ public class DiagnosticsTests
     public DiagnosticsTests()
     {
         _resolver = new TestMetadataReferenceResolver();
-        _logger = new TestLoggerProxy();
     }
 
     [Fact(DisplayName = "GetDiagnostics should return syntax errors for single file with missing semicolon")]

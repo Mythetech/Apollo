@@ -1,11 +1,11 @@
 using System.Text.RegularExpressions;
 using Apollo.Contracts.Analysis;
-using Apollo.Infrastructure.Workers;
 using Microsoft.AspNetCore.Razor.Language;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Classification;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
+using Microsoft.Extensions.Logging;
 
 namespace Apollo.Analysis;
 
@@ -17,12 +17,12 @@ public partial class RazorSemanticTokenService
 {
     private readonly RazorCodeExtractor _razorExtractor;
     private readonly RoslynProjectService _projectService;
-    private readonly ILoggerProxy _logger;
+    private readonly ILogger _logger;
 
     public RazorSemanticTokenService(
         RazorCodeExtractor razorExtractor,
         RoslynProjectService projectService,
-        ILoggerProxy logger)
+        ILogger logger)
     {
         _razorExtractor = razorExtractor;
         _projectService = projectService;
