@@ -1,22 +1,22 @@
 using Apollo.Contracts.Workers;
-using Apollo.Hosting.Logging;
+using Microsoft.Extensions.Logging;
 
 namespace Apollo.Hosting;
 
 public static class CompilationContext
 {
-    private static HostingConsoleService? _console;
+    private static ILogger? _logger;
     private static Action<WorkerEvent>? _eventSender;
     private static string? _requestBody;
     
-    public static void SetConsole(HostingConsoleService console)
+    public static void SetLogger(ILogger logger)
     {
-        _console = console;
+        _logger = logger;
     }
     
-    public static HostingConsoleService? GetConsole()
+    public static ILogger? GetLogger()
     {
-        return _console;
+        return _logger;
     }
 
     public static void SetEventSender(Action<WorkerEvent> sender)

@@ -1,5 +1,4 @@
 namespace Apollo.Hosting;
-using Apollo.Hosting.Logging;
 using Microsoft.AspNetCore.Builder;
 using System;
 using System.Threading;

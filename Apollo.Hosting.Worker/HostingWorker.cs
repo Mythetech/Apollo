@@ -29,8 +29,8 @@ public static partial class HostingWorker
         Logger.LogDebug("Starting up hosting worker...");
         _resolver = new MetadataReferenceResourceProvider(baseUri);
         AppDomain.CurrentDomain.AssemblyResolve += ResolveNuGetAssembly;
-        Console.SetOut(new HostingConsoleWriter(ExecutionLogCallback));
-        Console.SetError(new HostingConsoleWriter(ExecutionLogCallback));
+        Console.SetOut(new HostingConsoleWriter(Output.WriteLine));
+        Console.SetError(new HostingConsoleWriter(Output.WriteLine));
         Logger.LogDebug("Hosting worker ready");
         return Task.CompletedTask;
     }
@@ -81,7 +81,7 @@ public static partial class HostingWorker
         Logger.LogTrace("Loaded assembly: " + assembly?.FullName);
         try
         {
-            service.Execute(assembly!, ExecutionLogCallback, WorkerEvents.Post, CancellationToken.None);
+            service.Execute(assembly!, Logger, WorkerEvents.Post, CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -155,19 +155,5 @@ public static partial class HostingWorker
 
         Logger.LogDebug($"Resolved from NuGet cache: {name}");
         return assembly;
-    }
-
-    private static void ExecutionLogCallback(string message)
-    {
-        if (message.Contains("[Trace]"))
-            Logger.LogTrace(message.Replace("[Trace]", "").Trim());
-        else if (message.Contains("[Error]"))
-            Logger.LogError(message.Replace("[Error]", "").Trim());
-        else if (message.Contains("[Debug]"))
-            Logger.LogDebug(message.Replace("[Debug]", "").Trim());
-        else if (message.Contains("[Warning]"))
-            Logger.LogWarning(message.Replace("[Warning]", "").Trim());
-        else
-            Logger.LogInformation(message.Trim());
     }
 }
