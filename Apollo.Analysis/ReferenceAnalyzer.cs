@@ -1,15 +1,15 @@
 using Apollo.Infrastructure;
-using Apollo.Infrastructure.Workers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Solution = Apollo.Contracts.Solutions.Solution;
+using Microsoft.Extensions.Logging;
 public class ReferenceAnalyzer
 {
-    private readonly ILoggerProxy _logger;
+    private readonly ILogger _logger;
     private readonly IMetadataReferenceResolver _resolver;
 
-    public ReferenceAnalyzer(ILoggerProxy logger, IMetadataReferenceResolver resolver)
+    public ReferenceAnalyzer(ILogger logger, IMetadataReferenceResolver resolver)
     {
         _logger = logger;
         _resolver = resolver;

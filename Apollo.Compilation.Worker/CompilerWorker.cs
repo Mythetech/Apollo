@@ -3,10 +3,10 @@ using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using Apollo.Contracts.Solutions;
-using Apollo.Contracts.Workers;
 using Apollo.Infrastructure;
 using Apollo.Infrastructure.Workers;
 using Microsoft.CodeAnalysis;
+using Microsoft.Extensions.Logging;
 using Solution = Apollo.Contracts.Solutions.Solution;
 
 namespace Apollo.Compilation.Worker;
@@ -17,6 +17,7 @@ public static partial class CompilerWorker
     private static readonly Dictionary<string, Assembly> LoadedNuGetAssemblies = new(StringComparer.OrdinalIgnoreCase);
     private static readonly List<string> ExecutionMessages = [];
     private static readonly RunOutput Output = new(RunOutput.MaxLines, WorkerEvents.Log);
+    private static readonly ILogger Logger = new WorkerLogger(WorkerEvents.Log);
     private static MetadataReferenceResourceProvider? _resolver;
     private static byte[]? _assembly;
     private static List<NuGetReference> _nuGetReferences = [];
@@ -27,12 +28,12 @@ public static partial class CompilerWorker
     [JSExport]
     public static Task InitializeAsync(string baseUri)
     {
-        LogMessageWriter.Log("Starting up worker...", LogSeverity.Debug);
+        Logger.LogDebug("Starting up worker...");
         _resolver = new MetadataReferenceResourceProvider(baseUri);
         AppDomain.CurrentDomain.AssemblyResolve += ResolveNuGetAssembly;
         Console.SetOut(new WorkerConsoleWriter(Output));
         Console.SetError(new WorkerConsoleWriter(Output));
-        LogMessageWriter.Log("Worker ready", LogSeverity.Debug);
+        Logger.LogDebug("Worker ready");
         return Task.CompletedTask;
     }
 
@@ -61,7 +62,7 @@ public static partial class CompilerWorker
         foreach (var nuGetReference in _nuGetReferences.Where(r => r.AssemblyData?.Length > 0))
         {
             references.Add(MetadataReference.CreateFromImage(nuGetReference.AssemblyData));
-            LogMessageWriter.Log($"Added NuGet reference: {nuGetReference.AssemblyName}", LogSeverity.Debug);
+            Logger.LogDebug($"Added NuGet reference: {nuGetReference.AssemblyName}");
         }
 
         var result = isRazorProject
@@ -95,22 +96,22 @@ public static partial class CompilerWorker
             references.Add(await Resolver.GetMetadataReferenceAsync("System.ObjectModel.wasm"));
             references.Add(await Resolver.GetMetadataReferenceAsync("System.ComponentModel.wasm"));
             references.Add(await Resolver.GetMetadataReferenceAsync("System.ComponentModel.Primitives.wasm"));
-            LogMessageWriter.Log("Added system references for Razor project", LogSeverity.Debug);
+            Logger.LogDebug("Added system references for Razor project");
         }
         catch (Exception ex)
         {
-            LogMessageWriter.Log($"Warning: Could not load system references: {ex.Message}", LogSeverity.Warning);
+            Logger.LogWarning($"Warning: Could not load system references: {ex.Message}");
         }
 
         try
         {
             references.Add(await Resolver.GetMetadataReferenceAsync("Microsoft.AspNetCore.Components.wasm"));
             references.Add(await Resolver.GetMetadataReferenceAsync("Microsoft.AspNetCore.Components.Web.wasm"));
-            LogMessageWriter.Log("Added Blazor component references for Razor project", LogSeverity.Debug);
+            Logger.LogDebug("Added Blazor component references for Razor project");
         }
         catch (Exception ex)
         {
-            LogMessageWriter.Log($"Warning: Could not load Blazor references: {ex.Message}", LogSeverity.Warning);
+            Logger.LogWarning($"Warning: Could not load Blazor references: {ex.Message}");
         }
     }
 
@@ -125,11 +126,11 @@ public static partial class CompilerWorker
                 if (!string.IsNullOrEmpty(name))
                     LoadedNuGetAssemblies[name] = loaded;
 
-                LogMessageWriter.Log($"Loaded NuGet assembly for runtime: {nuGetReference.AssemblyName} ({name})", LogSeverity.Debug);
+                Logger.LogDebug($"Loaded NuGet assembly for runtime: {nuGetReference.AssemblyName} ({name})");
             }
             catch (Exception ex)
             {
-                LogMessageWriter.Log($"Failed to load NuGet assembly {nuGetReference.AssemblyName}: {ex.Message}", LogSeverity.Warning);
+                Logger.LogWarning($"Failed to load NuGet assembly {nuGetReference.AssemblyName}: {ex.Message}");
             }
         }
     }
@@ -137,12 +138,12 @@ public static partial class CompilerWorker
     private static Assembly? ResolveNuGetAssembly(object? sender, ResolveEventArgs args)
     {
         var name = new AssemblyName(args.Name).Name;
-        LogMessageWriter.Log($"Assembly resolve requested: {name}", LogSeverity.Debug);
+        Logger.LogDebug($"Assembly resolve requested: {name}");
 
         if (!LoadedNuGetAssemblies.TryGetValue(name ?? "", out var assembly))
             return null;
 
-        LogMessageWriter.Log($"Resolved from NuGet cache: {name}", LogSeverity.Debug);
+        Logger.LogDebug($"Resolved from NuGet cache: {name}");
         return assembly;
     }
 }

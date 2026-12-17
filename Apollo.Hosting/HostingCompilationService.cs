@@ -1,11 +1,10 @@
 using System.Diagnostics;
 using System.Reflection;
-using Apollo.Hosting.Logging;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using System.Text.Json;
 using Apollo.Contracts.Workers;
+using Microsoft.Extensions.Logging;
 
 namespace Apollo.Hosting;
 
@@ -46,19 +45,18 @@ public class HostingCompilationService
     
     public WebApplication? CurrentApp { get; private set; }
 
-    public void Execute(Assembly assembly, Action<string> logCallback, Action<WorkerEvent> eventCallback, CancellationToken cancellationToken)
+    public void Execute(Assembly assembly, ILogger logger, Action<WorkerEvent> eventCallback, CancellationToken cancellationToken)
     {
         if (assembly == null)
         {
-            logCallback?.Invoke("No assembly provided to execute");
+            logger.LogError("No assembly provided to execute");
             return;
         }
 
         var stopwatch = Stopwatch.StartNew();
-        var console = new HostingConsoleService(logCallback);
-        console.LogInfo("Starting web application execution...");
+        logger.LogInformation("Starting web application execution...");
 
-        CompilationContext.SetConsole(console);
+        CompilationContext.SetLogger(logger);
         CompilationContext.SetEventSender(eventCallback);
 
         try
@@ -66,7 +64,7 @@ public class HostingCompilationService
             var entryPoint = assembly.EntryPoint;
             if (entryPoint == null)
             {
-                logCallback?.Invoke("No entry point found in the assembly.");
+                logger.LogError("No entry point found in the assembly.");
                 return;
             }
 
@@ -79,15 +77,15 @@ public class HostingCompilationService
             CurrentApp = WebApplication.Current;
             if (CurrentApp == null)
             {
-                console.LogWarning("No current app found - did the user code create one?");
+                logger.LogWarning("No current app found - did the user code create one?");
             }
         }
         catch (Exception ex)
         {
             stopwatch.Stop();
             var realException = ex.InnerException ?? ex;
-            logCallback?.Invoke($"Execution error: {realException.GetType().Name}: {realException.Message}");
-            logCallback?.Invoke(realException.StackTrace ?? "No stack trace available");
+            logger.LogError($"Execution error: {realException.GetType().Name}: {realException.Message}");
+            logger.LogError(realException.StackTrace ?? "No stack trace available");
             return;
         }
         finally

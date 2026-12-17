@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
-using Apollo.Infrastructure.Workers;
 using Microsoft.AspNetCore.Razor.Language;
+using Microsoft.Extensions.Logging;
 
 namespace Apollo.Analysis;
 
@@ -10,9 +10,9 @@ namespace Apollo.Analysis;
 /// </summary>
 public class RazorCodeExtractor
 {
-    private readonly ILoggerProxy _logger;
+    private readonly ILogger _logger;
 
-    public RazorCodeExtractor(ILoggerProxy logger)
+    public RazorCodeExtractor(ILogger logger)
     {
         _logger = logger;
     }

@@ -1,9 +1,9 @@
 using Apollo.Hosting;
-using Apollo.Hosting.Logging;
 using System.Text.Json;
 using Apollo.Contracts.Hosting;
 using Apollo.Contracts.Workers;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Microsoft.AspNetCore.Builder;
 
@@ -11,7 +11,7 @@ public class WebApplication
 {
     private readonly Dictionary<RoutePattern, Delegate> _routes = new();
     private readonly List<RouteInfo> _routeInfos = new();
-    private readonly HostingConsoleService _console;
+    private readonly ILogger _logger;
     private bool _started;
 
     public static WebApplication Current;
@@ -20,30 +20,30 @@ public class WebApplication
     
     public static WebApplicationBuilder CreateBuilder(string[] args = null)
     {
-        var console = CompilationContext.GetConsole() ?? throw new InvalidOperationException("Console service not initialized");
-        console.LogTrace("Creating WebApplicationBuilder");
+        var logger = CompilationContext.GetLogger() ?? throw new InvalidOperationException("Logger not initialized");
+        logger.LogTrace("Creating WebApplicationBuilder");
         try
         {
-            return new WebApplicationBuilder(console);
+            return new WebApplicationBuilder(logger);
         }
         catch (Exception ex)
         {
-            console.LogError($"Error creating builder: {ex}");
+            logger.LogError($"Error creating builder: {ex}");
             throw;
         }
     }
 
-    internal WebApplication(HostingConsoleService console)
+    internal WebApplication(ILogger logger)
     {
         try
         {
-            _console = console;
+            _logger = logger;
             Current = this;  // Set current instance immediately
-            _console.LogTrace("WebApplication object created");
+            _logger.LogTrace("WebApplication object created");
         }
         catch (Exception ex)
         {
-            console.LogError($"Error in WebApplication constructor: {ex}");
+            logger.LogError($"Error in WebApplication constructor: {ex}");
             throw;
         }
     }
@@ -169,43 +169,43 @@ public class WebApplication
         if (_started) return;
         _started = true;
 
-        _console.LogInfo("Application started. Press Ctrl+C to shut down.");
+        _logger.LogInformation("Application started. Press Ctrl+C to shut down.");
         
         try
         {
             while (!token.IsCancellationRequested)
             {
                 await Task.Delay(5000, token);
-                _console.LogTrace("Web application heartbeat..."); 
+                _logger.LogTrace("Web application heartbeat..."); 
             }
         }
         catch (OperationCanceledException)
         {
-            _console.LogInfo("Application is shutting down...");
+            _logger.LogInformation("Application is shutting down...");
         }
         finally
         {
-            _console.LogTrace("Run loop completed");
+            _logger.LogTrace("Run loop completed");
         }
     }
 
     public void Run()
     {
-        _console.LogTrace("Run called");
+        _logger.LogTrace("Run called");
         
         var routes = GetRoutes();
         CompilationContext.SendEvent(new RoutesDiscovered(routes));
-        _console.LogInfo($"Discovered routes: {JsonSerializer.Serialize(routes)}");
+        _logger.LogInformation($"Discovered routes: {JsonSerializer.Serialize(routes)}");
         
         _ = RunAsync(CurrentCancellationToken.Token);
-        _console.LogTrace("RunAsync started");
+        _logger.LogTrace("RunAsync started");
     }
 
     private string GetTimestamp() => $"[{DateTimeOffset.UtcNow:HH:mm:ss.fff}]";
 
     public string HandleRequest(string path, string? body = null, HttpMethodType method = HttpMethodType.Get)
     {
-        _console.LogDebug($"{GetTimestamp()} Handling {method} request to {path}");
+        _logger.LogDebug($"{GetTimestamp()} Handling {method} request to {path}");
         
         CompilationContext.SetRequestBody(body);
         
@@ -221,7 +221,7 @@ public class WebApplication
                         : route.Value.DynamicInvoke();
                     var duration = (DateTimeOffset.UtcNow - startTime).TotalMilliseconds;
                     
-                    _console.LogInfo($"{GetTimestamp()} {method} {path} => {result} ({duration:F2}ms)");
+                    _logger.LogInformation($"{GetTimestamp()} {method} {path} => {result} ({duration:F2}ms)");
                     return result?.ToString() ?? "";
                 }
                 catch (System.Reflection.TargetInvocationException tie) 
@@ -233,13 +233,13 @@ public class WebApplication
                     }
                     
                     var error = $"Error executing route {path}: {tie.InnerException?.Message ?? tie.Message}";
-                    _console.LogError($"{GetTimestamp()} {error}");
+                    _logger.LogError($"{GetTimestamp()} {error}");
                     return error;
                 }
                 catch (Exception ex)
                 {
                     var error = $"Error executing route {path}: {ex.Message}";
-                    _console.LogError($"{GetTimestamp()} {error}");
+                    _logger.LogError($"{GetTimestamp()} {error}");
                     return error;
                 }
                 finally
@@ -250,7 +250,7 @@ public class WebApplication
         }
         
         var notFound = $"No route found for {method} '{path}'";
-        _console.LogWarning($"{GetTimestamp()} {notFound}");
+        _logger.LogWarning($"{GetTimestamp()} {notFound}");
         return notFound;
     }
 

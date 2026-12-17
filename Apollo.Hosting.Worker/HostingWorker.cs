@@ -7,6 +7,7 @@ using Apollo.Infrastructure;
 using Apollo.Infrastructure.Workers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.CodeAnalysis;
+using Microsoft.Extensions.Logging;
 using Solution = Apollo.Contracts.Solutions.Solution;
 
 namespace Apollo.Hosting.Worker;
@@ -14,7 +15,8 @@ namespace Apollo.Hosting.Worker;
 [SupportedOSPlatform("browser")]
 public static partial class HostingWorker
 {
-    private static readonly RunOutput Logger = new(RunOutput.MaxLines, WorkerEvents.Log);
+    private static readonly RunOutput Output = new(RunOutput.MaxLines, WorkerEvents.Log);
+    private static readonly ILogger Logger = new WorkerLogger(Output.Log);
     private static readonly Dictionary<string, Assembly> LoadedNuGetAssemblies = new(StringComparer.OrdinalIgnoreCase);
     private static MetadataReferenceResourceProvider? _resolver;
 
@@ -27,8 +29,8 @@ public static partial class HostingWorker
         Logger.LogDebug("Starting up hosting worker...");
         _resolver = new MetadataReferenceResourceProvider(baseUri);
         AppDomain.CurrentDomain.AssemblyResolve += ResolveNuGetAssembly;
-        Console.SetOut(new HostingConsoleWriter(ExecutionLogCallback));
-        Console.SetError(new HostingConsoleWriter(ExecutionLogCallback));
+        Console.SetOut(new HostingConsoleWriter(Output.WriteLine));
+        Console.SetError(new HostingConsoleWriter(Output.WriteLine));
         Logger.LogDebug("Hosting worker ready");
         return Task.CompletedTask;
     }
@@ -36,7 +38,7 @@ public static partial class HostingWorker
     [JSExport]
     public static async Task RunAsync(string solutionJson)
     {
-        Logger.StartRun();
+        Output.StartRun();
         var solution = JsonSerializer.Deserialize<Solution>(solutionJson)
                        ?? throw new ArgumentException("The solution is empty", nameof(solutionJson));
 
@@ -79,7 +81,7 @@ public static partial class HostingWorker
         Logger.LogTrace("Loaded assembly: " + assembly?.FullName);
         try
         {
-            service.Execute(assembly!, ExecutionLogCallback, WorkerEvents.Post, CancellationToken.None);
+            service.Execute(assembly!, Logger, WorkerEvents.Post, CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -90,7 +92,7 @@ public static partial class HostingWorker
     [JSExport]
     public static string HandleRequest(string routeRequestJson)
     {
-        Logger.StartRun();
+        Output.StartRun();
         Logger.LogDebug($"Route message payload: {routeRequestJson}");
         var request = JsonSerializer.Deserialize<RouteRequest>(routeRequestJson)
                       ?? throw new ArgumentException("The route request is empty", nameof(routeRequestJson));
@@ -153,19 +155,5 @@ public static partial class HostingWorker
 
         Logger.LogDebug($"Resolved from NuGet cache: {name}");
         return assembly;
-    }
-
-    private static void ExecutionLogCallback(string message)
-    {
-        if (message.Contains("[Trace]"))
-            Logger.LogTrace(message.Replace("[Trace]", "").Trim());
-        else if (message.Contains("[Error]"))
-            Logger.LogError(message.Replace("[Error]", "").Trim());
-        else if (message.Contains("[Debug]"))
-            Logger.LogDebug(message.Replace("[Debug]", "").Trim());
-        else if (message.Contains("[Warning]"))
-            Logger.LogWarning(message.Replace("[Warning]", "").Trim());
-        else
-            Logger.LogInformation(message.Trim());
     }
 }

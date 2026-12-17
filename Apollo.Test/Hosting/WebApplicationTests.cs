@@ -1,7 +1,7 @@
 using Apollo.Contracts.Hosting;
-using Apollo.Hosting;
-using Apollo.Hosting.Logging;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Shouldly;
 using Xunit;
 
@@ -9,13 +9,34 @@ namespace Apollo.Test.Hosting;
 
 public class WebApplicationTests
 {
-    private readonly HostingConsoleService _console;
+    private readonly FakeLogger _logger = new();
     private readonly WebApplication _app;
 
     public WebApplicationTests()
     {
-        _console = new HostingConsoleService(_ => { });
-        _app = new WebApplication(_console);
+        _app = new WebApplication(_logger);
+    }
+
+    [Fact(DisplayName = "A handled request logs its result as information, with no severity prefix")]
+    public void HandledRequest_LogsResultAsInformation()
+    {
+        _app.MapGet("/ping", () => "pong");
+
+        _app.HandleRequest("/ping");
+
+        _logger.LatestRecord.Level.ShouldBe(LogLevel.Information);
+        _logger.LatestRecord.Message.ShouldContain("Get /ping => pong");
+        _logger.LatestRecord.Message.ShouldNotContain("[Info]");
+    }
+
+    [Fact(DisplayName = "A request to an unknown route logs a warning, with no severity prefix")]
+    public void UnknownRoute_LogsWarning()
+    {
+        _app.HandleRequest("/missing");
+
+        _logger.LatestRecord.Level.ShouldBe(LogLevel.Warning);
+        _logger.LatestRecord.Message.ShouldEndWith("No route found for Get '/missing'");
+        _logger.LatestRecord.Message.ShouldNotContain("[Warning]");
     }
 
     [Fact(DisplayName = "MapGet should register route")]

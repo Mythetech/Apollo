@@ -6,19 +6,19 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 using Apollo.Infrastructure;
-using Apollo.Infrastructure.Workers;
 using Solution = Apollo.Contracts.Solutions.Solution;
 using Apollo.Analysis;
+using Microsoft.Extensions.Logging;
 
 namespace Apollo.Analysis;
 
 public class DiagnosticAssemblyResolver
 {
     private readonly IMetadataReferenceResolver _resolver;
-    private readonly ILoggerProxy _logger;
+    private readonly ILogger _logger;
     private readonly Dictionary<string, HashSet<string>> _typeResolutionCache = new();
 
-    public DiagnosticAssemblyResolver(IMetadataReferenceResolver resolver, ILoggerProxy logger)
+    public DiagnosticAssemblyResolver(IMetadataReferenceResolver resolver, ILogger logger)
     {
         _resolver = resolver;
         _logger = logger;

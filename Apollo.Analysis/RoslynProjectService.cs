@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using Apollo.Contracts.Analysis;
 using Apollo.Contracts.Solutions;
 using Apollo.Infrastructure;
-using Apollo.Infrastructure.Workers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Completion;
 using Microsoft.CodeAnalysis.CSharp;
@@ -10,13 +9,14 @@ using Microsoft.CodeAnalysis.Text;
 using OmniSharp.Models.v1.Completion;
 using OmniSharp.Options;
 using Solution = Apollo.Contracts.Solutions.Solution;
+using Microsoft.Extensions.Logging;
 
 namespace Apollo.Analysis;
 
 public class RoslynProjectService
 {
     private readonly IMetadataReferenceResolver _resolver;
-    private readonly ILoggerProxy _logger;
+    private readonly ILogger _logger;
     private readonly List<MetadataReference> _systemReferences = [];
     private readonly ConcurrentDictionary<string, DocumentId> _documentIds = new();
     private readonly AdhocWorkspace _workspace;
@@ -59,7 +59,7 @@ public class RoslynProjectService
     public bool IsInitialized => _isInitialized;
     public bool IsLoadingReferences => _isLoadingReferences;
 
-    public RoslynProjectService(IMetadataReferenceResolver resolver, ILoggerProxy logger)
+    public RoslynProjectService(IMetadataReferenceResolver resolver, ILogger logger)
     {
         _resolver = resolver;
         _logger = logger;

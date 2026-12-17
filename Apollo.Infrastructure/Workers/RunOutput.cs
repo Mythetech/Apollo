@@ -4,7 +4,7 @@ using Apollo.Contracts.Workers;
 namespace Apollo.Infrastructure.Workers;
 
 // Caps the console lines one run sends to the page, so a printing loop cannot flood it.
-public sealed class RunOutput(int maxLines, Action<string, LogSeverity> post) : ILoggerProxy
+public sealed class RunOutput(int maxLines, Action<string, LogSeverity> post)
 {
     public const int MaxLines = 10_000;
 

@@ -35,7 +35,6 @@ using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using Apollo.Infrastructure.Workers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Completion;
 using Microsoft.CodeAnalysis.CSharp;
@@ -98,7 +97,7 @@ public class OmniSharpCompletionService
 
     private AdhocWorkspace _workspace;
     private readonly FormattingOptions _formattingOptions;
-    private readonly ILoggerProxy _logger;
+    private readonly ILogger _logger;
     private CompletionService _completionService;
 
     private readonly object _lock = new object();
@@ -106,7 +105,7 @@ public class OmniSharpCompletionService
     private static CancellationTokenSource cancellationTokenSource = new CancellationTokenSource();
     private CancellationToken cancellationToken = cancellationTokenSource.Token;
 
-    public OmniSharpCompletionService(AdhocWorkspace workspace, FormattingOptions formattingOptions, ILoggerProxy logger)
+    public OmniSharpCompletionService(AdhocWorkspace workspace, FormattingOptions formattingOptions, ILogger logger)
     {
         _workspace = workspace;
         _formattingOptions = formattingOptions;
@@ -156,11 +155,11 @@ public class OmniSharpCompletionService
         var sourceText = await document.GetTextAsync();
         var position = sourceText.Lines.GetPosition(new LinePosition(request.Line, request.Column));
 
-        _logger.Trace($"Getting completions at position {position}");
-        _logger.Trace($"Current completion service: {_completionService?.GetType().Name ?? "null"}");
+        _logger.LogTrace($"Getting completions at position {position}");
+        _logger.LogTrace($"Current completion service: {_completionService?.GetType().Name ?? "null"}");
         
         var project = document.Project;
-        _logger.Trace($"Document project references: {string.Join(", ", project.MetadataReferences.Select(r => r.Display))}");
+        _logger.LogTrace($"Document project references: {string.Join(", ", project.MetadataReferences.Select(r => r.Display))}");
 
         var tree = await document.GetSyntaxTreeAsync();
         var token = tree.GetRoot().FindToken(position);
@@ -174,7 +173,7 @@ public class OmniSharpCompletionService
         cancellationTokenSource.Cancel();
         cancellationTokenSource = new CancellationTokenSource();
         cancellationToken = cancellationTokenSource.Token;
-        _logger.Trace("Completions requested");
+        _logger.LogTrace("Completions requested");
         lock (_lock)
         {
             _lastCompletion = null;
@@ -192,7 +191,7 @@ public class OmniSharpCompletionService
         if (request.CompletionTrigger == CompletionTriggerKind.TriggerCharacter &&
             !completionService.ShouldTriggerCompletion(sourceText, position, getCompletionTrigger(includeTriggerCharacter: false)))
         {
-            _logger.Trace("Should not insert completions here.");
+            _logger.LogTrace("Should not insert completions here.");
             return new CompletionResponse { Items = ImmutableArray<CompletionItem>.Empty };
         }
 
@@ -203,7 +202,7 @@ public class OmniSharpCompletionService
             getCompletionTrigger(includeTriggerCharacter: false),
             cancellationToken: cancellationToken
         );
-        _logger.Trace($"Got completions: {completions?.ItemsList.Count ?? 0} items");
+        _logger.LogTrace($"Got completions: {completions?.ItemsList.Count ?? 0} items");
 
         if (completions is null || completions.Items.Length == 0)
         {
